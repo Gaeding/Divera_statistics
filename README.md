@@ -43,7 +43,7 @@ Der persönliche Accesskey sowie alle abgerufenen Einsatzdaten verlassen das Sma
 
 # Build-Anleitung (Für Entwickler)
 
-Wenn du das Projekt selbst kompilieren oder weiterentwickeln möchtest, benötigst du das [Flutter SDK](https://docs.flutter.dev/get-started/install) (getestet mit Flutter 3.50).
+Wenn du das Projekt selbst kompilieren oder weiterentwickeln möchtest, benötigst du das [Flutter SDK](https://docs.flutter.dev/get-started/install) (getestet mit Flutter 3.38.10, passend zur Gradle-Konfiguration des Projekts).
 
 ```bash
 # 1. Repository klonen (die App liegt im Unterordner divera_stats/)
