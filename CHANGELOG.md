@@ -1,4 +1,39 @@
-# 🇩🇪 Deutsch
+# Changelog
+
+## v1.2.0 (Build 113)
+
+### Funktioniert jetzt für alle Einheiten
+* **Status-Rückmeldungen kommen aus DIVERA:** Namen und Farben der eigenen Status („3 Min“, „8 Min“, …) werden aus der API gelesen statt fest im Code zu stehen. Bisher funktionierte die Anzeige nur für eine einzige Einheit; bei allen anderen fielen Einsätze sogar komplett aus der Statistik.
+* Einsätze mit unbekannter Status-ID werden als „Status <ID>“ angezeigt und mitgezählt.
+
+### Datenschutz & Sicherheit
+* Der Accesskey liegt jetzt im sicheren Speicher des Betriebssystems (Android Keystore / iOS Keychain). Ein vorhandener Key wird beim ersten Start automatisch übernommen.
+* Der Backup-Export enthält nur noch Stichwort, Zeitpunkt und eigenen Status. **Einsatztexte werden nicht mehr exportiert**, weil sie oft Adressen, Namen oder Patienteninformationen enthalten.
+* Die komplette API-Antwort wird nur noch im Debug-Modus gespeichert. Alte Rohdaten-Dateien werden beim Start gelöscht.
+* Fehlermeldungen enthalten nie den Accesskey.
+
+### Fehlerbehebungen
+* **Backup-Import:** Datumswerte wurden beim Import um den Faktor 1000 falsch gelesen (Einsätze im Jahr ~58000). Bereits betroffene Datensätze werden beim Update automatisch repariert.
+* Backup-Import überschreibt keine lokalen Einsätze mehr (vorher gingen Adressen und Texte verloren).
+* Stichwort-Filter und Stichwort-Diagramm zählen jetzt identisch. „TH“ wird nur noch als eigenes Wort erkannt („MITHILFE“ ist kein TH-Einsatz).
+* Monatsdiagramm ist über den Jahreswechsel chronologisch sortiert (vorher stand 01/26 vor 12/25).
+* „Letzter Monat“ / „Letztes Jahr“ sind kalendarisch statt pauschal 30/365 Tage.
+* Einsätze ohne Zeitstempel werden verworfen statt mit dem aktuellen Datum gespeichert.
+* Das Aktivitätsprotokoll wird auf 72 Stunden gekürzt und wächst nicht mehr unbegrenzt.
+* App-Start ruft `runApp` nur noch einmal auf; das Theme wird vor dem ersten Frame geladen.
+* Statusleiste wird nicht mehr dauerhaft ausgeblendet.
+* Mehrere Abstürze/Warnungen durch `setState` nach dem Schließen eines Screens behoben.
+
+### Entwicklung
+* Filter- und Statistiklogik in eigene, testbare Klassen ausgelagert (`lib/logic/`).
+* Gemeinsamer `SyncService` für Vordergrund- und Hintergrund-Sync.
+* 63 automatisierte Tests (Parsing, API, Datenbank inkl. Migration, Backup, Filter, Statistik, Statistik-Screen).
+* GitHub Actions CI: `flutter analyze` und `flutter test` bei jedem Push und Pull Request.
+* Android: Release-Signatur über `android/key.properties` vorbereitet.
+* iOS: Hintergrund-Sync (BGTaskScheduler) konfiguriert.
+* Versionsnummer wird aus `pubspec.yaml` gelesen statt im Code gepflegt.
+
+## v1.1.0
 
 ### **Neue Funktionen & Features**
 
@@ -21,9 +56,9 @@
 
 ---
 
-# 🇬🇧 English
+### English
 
-### **New Functions & Features**
+#### **New Functions & Features**
 
 * **Hourly Distribution Chart:** A new bar chart displays the alarm distribution precisely by hour of the day (0 to 23 hours).
 * **Extended Keyword Analysis:** An additional chart categorizes alarms clearly into main groups such as **FEU** (Fire), **TH** (Technical Rescue), **BMA** (Fire Alarm System), and **Others**.
@@ -31,13 +66,13 @@
 * **Multi-Select Status Filter:** Status responses can now be easily filtered using a multi-select checkbox list (all statuses are enabled by default).
 * **API Key Setup Guide:** An integrated step-by-step guide (accessible via help buttons in the settings) assists new users in retrieving their DIVERA 24/7 API access key.
 
-### **Improvements & UI Optimizations**
+#### **Improvements & UI Optimizations**
 
 * **Stable Keyword Filters:** The main groups **FEU** and **TH** are permanently anchored in the dropdown filter.
 * **Optimized Filter UI:** A more compact arrangement of the "All/None" buttons for status responses to ensure a flawless layout across all screen sizes.
 * **Advanced Backup Export:** Reliably exports alarm data in JSON format while consistently omitting sensitive address data.
 
-### **Under the Hood (Development & Stability)**
+#### **Under the Hood (Development & Stability)**
 
 * Performance optimizations when loading local SQLite databases (`DatabaseHelper`).
 * Refined activity logging (`app_activity.log`) for precise tracking of foreground and background synchronizations (Workmanager).

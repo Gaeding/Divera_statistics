@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 /// Hilfsklasse zur Bereitstellung der DIVERA API-Key Anleitung (Setup-Guide).
 class ApiKeyGuideHelper {
-  
   /// Zeigt den Dialog mit der Schritt-für-Schritt-Anleitung an.
   static void showGuideDialog(BuildContext context) {
     showDialog(
@@ -38,7 +37,7 @@ class ApiKeyGuideHelper {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withOpacity(0.1),
+                  color: Colors.amber.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.amber.shade700),
                 ),

@@ -4,11 +4,15 @@ workflows:
     max_build_duration: 30
     instance: mac_mini_m1
     environment:
-      flutter: stable
+      flutter: 3.50.3
       xcode: latest
     scripts:
-      - name: Flutter build ipa
-        script: |
-          flutter build ipa --release --no-codesign
+      # Die Flutter-App liegt im Unterordner divera_stats/
+      - name: Abhängigkeiten installieren
+        script: cd divera_stats && flutter pub get
+      - name: Tests
+        script: cd divera_stats && flutter test
+      - name: Flutter build ipa (unsigniert)
+        script: cd divera_stats && flutter build ipa --release --no-codesign
     artifacts:
-      - build/ios/ipa/*.ipa
+      - divera_stats/build/ios/ipa/*.ipa
