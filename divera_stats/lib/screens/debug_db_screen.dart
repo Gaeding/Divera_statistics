@@ -28,6 +28,7 @@ class _DebugDbScreenState extends State<DebugDbScreen> {
   Future<void> _fetchRawDbEntries() async {
     setState(() => _isLoading = true);
     final alarms = await DatabaseHelper.instance.getAllAlarms();
+    if (!mounted) return;
     setState(() {
       _dbAlarms = alarms;
       _isLoading = false;
@@ -37,20 +38,20 @@ class _DebugDbScreenState extends State<DebugDbScreen> {
   /// Führt den eigentlichen Löschbefehl in SQLite aus und aktualisiert die Liste.
   Future<void> _deleteEntry(int id) async {
     await DatabaseHelper.instance.deleteAlarm(id);
-    
+
     // Prüfen, ob der Screen noch aktiv ist, bevor SnackBars gezeigt werden
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Eintrag ID $id wurde dauerhaft gelöscht.')),
       );
     }
-    _fetchRawDbEntries(); // Tabelle nach dem Löschen neu laden
+    await _fetchRawDbEntries(); // Tabelle nach dem Löschen neu laden
   }
 
   /// Zweistufiger Bestätigungsdialog (Doppelabfrage) zur Vermeidung versehentlichen Löschens.
   Future<void> _confirmAndDelete(Alarm alarm) async {
     // 1. Erste Warnstufe: Standard-Bestätigung mit Einsatzdetails
-    bool? firstConfirm = await showDialog<bool>(
+    final bool? firstConfirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Row(
@@ -85,7 +86,7 @@ class _DebugDbScreenState extends State<DebugDbScreen> {
 
     // 2. Zweite Warnstufe: Finale, unumkehrbare Bestätigung
     if (mounted) {
-      bool? secondConfirm = await showDialog<bool>(
+      final bool? secondConfirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Row(

@@ -1,0 +1,47 @@
+{
+  "success": true,
+  "data": {
+    "cluster": {
+      "id": 1234,
+      "name": "Feuerwehr Musterstadt",
+      "status": {
+        "501": {"id": 501, "name": "3 Min", "color_hex": "#4CAF50"},
+        "502": {"id": 502, "name": "8 Min", "color_hex": "FBC02D"},
+        "503": {"id": 503, "name": "Nicht einsatzbereit", "color_hex": "F44336"}
+      },
+      "statussorting": [502, 501, 503]
+    },
+    "alarm": {
+      "items": {
+        "9001": {
+          "id": 9001,
+          "title": "FEU 2 - Zimmerbrand",
+          "text": "Rauch aus Fenster, Musterstraße 1",
+          "address": "Musterstraße 1, 12345 Musterstadt",
+          "date": 1735725600,
+          "ucr_self_status_id": 501
+        },
+        "9002": {
+          "id": "9002",
+          "title": "TH 1",
+          "text": "Baum auf Straße",
+          "address": "",
+          "date": "1735812000",
+          "ucr_self_status_id": "0"
+        },
+        "9003": {
+          "id": 9003,
+          "title": null,
+          "text": null,
+          "date": 1735898400
+        },
+        "9004": {
+          "id": 9004,
+          "title": "Ohne Datum"
+        },
+        "broken": "kein Objekt"
+      },
+      "sorting": [9003, 9002, 9001]
+    }
+  }
+}
