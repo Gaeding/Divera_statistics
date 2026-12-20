@@ -1,4 +1,4 @@
-package com.example.divera_stats
+package de.gaeding.diverastats
 
 import io.flutter.embedding.android.FlutterActivity
 

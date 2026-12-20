@@ -29,7 +29,8 @@
 * Gemeinsamer `SyncService` für Vordergrund- und Hintergrund-Sync.
 * 63 automatisierte Tests (Parsing, API, Datenbank inkl. Migration, Backup, Filter, Statistik, Statistik-Screen).
 * GitHub Actions CI: `flutter analyze` und `flutter test` bei jedem Push und Pull Request.
-* Android: Release-Signatur über `android/key.properties` vorbereitet.
+* Android: Release-Signatur über `android/key.properties` bzw. GitHub-Secrets; CI baut eine signierte APK.
+* Eigene App-ID `de.gaeding.diverastats` statt `com.example.divera_stats`. **Einmalig Neuinstallation nötig:** vorher in der alten App ein Backup exportieren und danach importieren.
 * iOS: Hintergrund-Sync (BGTaskScheduler) konfiguriert.
 * Versionsnummer wird aus `pubspec.yaml` gelesen statt im Code gepflegt.
 

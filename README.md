@@ -122,7 +122,7 @@ Dieses Projekt wurde mit folgenden Kerntechnologien umgesetzt:
 * [x] Erweitertes Hintergrund-Logging (72h)
 * [x] iOS-Build (unsigniert über Codemagic)
 * [ ] iOS-Veröffentlichung im App Store
-* [ ] Eigene Android-Application-ID statt `com.example.divera_stats`
+* [x] Eigene App-ID `de.gaeding.diverastats` (Android und iOS)
 * [x] Weitere Diagrammtypen in der Statistik-Ansicht
 * [x] Individuelle Filterung nach Einsatzstichworten
 
