@@ -55,9 +55,38 @@ jobs:
       - name: Abhängigkeiten installieren
         run: flutter pub get
 
-      # Ohne android/key.properties wird mit dem Debug-Key des CI-Runners signiert.
+      # Release-Key aus den Repository-Secrets einrichten. Fehlen die Secrets
+      # (z. B. bei Pull Requests aus Forks), wird mit dem Debug-Key signiert.
+      - name: Release-Key einrichten
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Keine Signatur-Secrets gesetzt – APK wird mit dem Debug-Key signiert."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+
       - name: Release-APK bauen
         run: flutter build apk --release
+
+      - name: Signatur anzeigen
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
+
+      - name: Key-Dateien entfernen
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
 
       - name: APK als Artefakt hochladen
         uses: actions/upload-artifact@v4

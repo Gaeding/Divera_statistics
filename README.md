@@ -65,6 +65,10 @@ Die fertige Datei liegt anschließend unter `divera_stats/build/app/outputs/flut
 
 ## Release-Signatur (Android)
 
+**CI:** GitHub Actions signiert die APK mit dem Release-Key, wenn diese Repository-Secrets gesetzt sind: `ANDROID_KEYSTORE_BASE64` (Keystore als Base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Der Build-Schritt „Signatur anzeigen“ gibt den SHA-256-Fingerabdruck des verwendeten Zertifikats aus.
+
+**Lokal:**
+
 Ohne eigene Signatur wird die Release-APK mit dem Debug-Key signiert. Für echte Releases:
 
 ```bash
