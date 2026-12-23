@@ -14,6 +14,8 @@
 * **Kennzahlen:** Einsätze im laufenden Jahr, Durchschnitt pro Monat, letzter Einsatz und stärkster Tag.
 * **Jahresvergleich:** laufendes Jahr und Vorjahr Monat für Monat, dazu der Stand beider Jahre bis zum heutigen Kalendertag. Reicht die gespeicherte Historie nicht aus, weist die App darauf hin.
 * **Eigene Beteiligung:** Anteil der Einsätze mit Zusage, gesamt und je Monat. Welche Status als Zusage zählen, legst du selbst fest.
+* **Heatmap:** Einsätze nach Wochentag und Uhrzeit in Zwei-Stunden-Blöcken.
+* **Eigene Stichwort-Kategorien:** Unter „Einstellungen“ lassen sich Namen, Kürzel und Reihenfolge festlegen. BMA, FEU und TH bleiben als Vorgabe.
 * **Mehrere Einheiten:** Einsätze werden je Einheit gespeichert. Nach einem Wechsel der Stammeinheit bleiben die Statusnamen der alten Einheit erhalten, und die Statistik bekommt einen Einheiten-Filter.
 
 ### Backup-Erinnerung

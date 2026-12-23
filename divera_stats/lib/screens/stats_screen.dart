@@ -8,9 +8,11 @@ import '../logic/timeframe.dart';
 import '../logic/year_statistics.dart';
 import '../models/alarm_model.dart';
 import '../models/status_definition.dart';
+import '../services/keyword_catalog_store.dart';
 import '../services/participation_store.dart';
 import '../ui/colors.dart';
 import '../widgets/charts.dart';
+import '../widgets/week_heatmap.dart';
 import '../widgets/year_overview.dart';
 
 /// Statistik-Ansicht mit Filtern (Zeitraum, Stichwort, Status) und Diagrammen.
@@ -49,12 +51,17 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadAttendingStatusIds();
+    _loadPreferences();
   }
 
-  Future<void> _loadAttendingStatusIds() async {
+  Future<void> _loadPreferences() async {
     final ids = await const ParticipationStore().read();
-    if (mounted) setState(() => _attendingStatusIds = ids);
+    final catalog = await const KeywordCatalogStore().read();
+    if (!mounted) return;
+    setState(() {
+      _attendingStatusIds = ids;
+      _filter = _filter.copyWith(catalog: catalog);
+    });
   }
 
   static const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -79,7 +86,7 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget build(BuildContext context) {
     final now = widget.now ?? DateTime.now();
     final filtered = _filter.apply(widget.alarms, now);
-    final stats = AlarmStatistics(filtered);
+    final stats = AlarmStatistics(filtered, keywords: _filter.catalog);
     // Kennzahlen und Jahresvergleich haben ihren eigenen Zeitraum, folgen aber
     // dem Einheiten-, Stichwort- und Status-Filter.
     final anyTime = _filter.copyWith(timeframe: Timeframe.all).apply(widget.alarms, now);
@@ -111,7 +118,7 @@ class _StatsScreenState extends State<StatsScreen> {
             else ...[
               _buildParticipation(now),
               _section('Status-Verteilung', 200, _buildStatusPie(stats)),
-              _section('Einsätze nach Stichwort (FEU / TH / BMA)', 200, _buildKeywordPie(stats)),
+              _section('Einsätze nach Stichwort', 200, _buildKeywordPie(stats)),
               _section(
                 'Einsätze nach Wochentagen',
                 220,
@@ -132,6 +139,13 @@ class _StatsScreenState extends State<StatsScreen> {
                   tooltip: (i, v) => '$i–${i + 1} Uhr\n$v Einsätze',
                 ),
               ),
+              const Text(
+                'Einsätze nach Wochentag und Uhrzeit',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              WeekHeatmap(stats: stats),
+              const SizedBox(height: 24),
               _buildMonthSection(stats),
             ],
           ],
@@ -363,7 +377,7 @@ class _StatsScreenState extends State<StatsScreen> {
 
   Widget _buildFilterCard(int count) {
     final units = AlarmFilter.availableUnits(widget.alarms);
-    final keywords = AlarmFilter.availableKeywords(_unitAlarms);
+    final keywords = AlarmFilter.availableKeywords(_unitAlarms, _filter.catalog);
     final selectedKeyword = keywords.contains(_filter.keyword) ? _filter.keyword : const KeywordSelection.all();
     final statusIds = _statusIds;
     final catalog = widget.statusCatalog;
@@ -400,7 +414,8 @@ class _StatsScreenState extends State<StatsScreen> {
                         DropdownMenuItem(value: u, child: Text(_unitLabel(u), overflow: TextOverflow.ellipsis)),
                     ],
                     // Stichworte und Status sind je Einheit verschieden, daher zurücksetzen
-                    onChanged: (u) => setState(() => _filter = AlarmFilter(timeframe: _filter.timeframe, unit: u)),
+                    onChanged: (u) => setState(
+                        () => _filter = AlarmFilter(timeframe: _filter.timeframe, unit: u, catalog: _filter.catalog)),
                   ),
                   const SizedBox(height: 12),
                 ],

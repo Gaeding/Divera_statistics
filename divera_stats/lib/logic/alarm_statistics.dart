@@ -31,8 +31,9 @@ class YearMonth implements Comparable<YearMonth> {
 /// Reine Auswertungsfunktionen über eine (bereits gefilterte) Alarmliste.
 class AlarmStatistics {
   final List<Alarm> alarms;
+  final KeywordCatalog keywords;
 
-  const AlarmStatistics(this.alarms);
+  const AlarmStatistics(this.alarms, {this.keywords = KeywordCatalog.defaults});
 
   /// Anzahl je Status-ID.
   Map<int, int> countByStatus() {
@@ -43,11 +44,11 @@ class AlarmStatistics {
     return counts;
   }
 
-  /// Anzahl je Stichwort-Kategorie, in fester Reihenfolge, nur Kategorien > 0.
+  /// Anzahl je Stichwort-Kategorie, in Katalog-Reihenfolge, nur Kategorien > 0.
   Map<KeywordCategory, int> countByCategory() {
-    final counts = {for (final c in KeywordCategory.values) c: 0};
+    final counts = {for (final c in keywords.categories) c: 0, KeywordCategory.other: 0};
     for (final a in alarms) {
-      final c = KeywordCategory.of(a.title);
+      final c = keywords.categoryOf(a.title);
       counts[c] = counts[c]! + 1;
     }
     counts.removeWhere((_, v) => v == 0);
@@ -68,6 +69,16 @@ class AlarmStatistics {
     final counts = List<int>.filled(24, 0);
     for (final a in alarms) {
       counts[a.date.hour]++;
+    }
+    return counts;
+  }
+
+  /// Anzahl je Wochentag (Index 0 = Montag) und Zeitblock (Ortszeit).
+  /// [blockHours] muss 24 teilen.
+  List<List<int>> countByWeekdayAndTime({int blockHours = 2}) {
+    final counts = List.generate(7, (_) => List<int>.filled(24 ~/ blockHours, 0));
+    for (final a in alarms) {
+      counts[a.date.weekday - 1][a.date.hour ~/ blockHours]++;
     }
     return counts;
   }

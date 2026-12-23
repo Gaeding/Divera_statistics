@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   void expectCategory(String title, KeywordCategory expected) {
-    expect(KeywordCategory.of(title), expected, reason: title);
+    expect(KeywordCatalog.defaults.categoryOf(title), expected, reason: title);
   }
 
   test('erkennt FEU-Stichworte', () {
@@ -31,6 +31,38 @@ void main() {
     expectCategory('BMA', KeywordCategory.bma);
     expectCategory('FEU BMA', KeywordCategory.bma);
     expectCategory('FEU-BMA Schule', KeywordCategory.bma);
+  });
+
+  group('eigene Kategorien', () {
+    const vu = KeywordCategory('Verkehrsunfall', ['VU P', 'VU'], colorIndex: 3);
+    const brand = KeywordCategory('Brand', ['B', 'Brand*'], colorIndex: 4);
+    const catalog = KeywordCatalog([vu, brand]);
+
+    test('ganze Wörter mit angehängten Ziffern, Stern als Wortanfang', () {
+      expect(catalog.categoryOf('B3 Wohnhaus'), brand);
+      expect(catalog.categoryOf('b 2'), brand);
+      expect(catalog.categoryOf('Brandmeldeanlage'), brand);
+      expect(catalog.categoryOf('Baum auf Straße'), KeywordCategory.other);
+      expect(catalog.categoryOf('BX'), KeywordCategory.other);
+    });
+
+    test('Kürzel aus mehreren Wörtern müssen am Stück vorkommen', () {
+      const only = KeywordCatalog([
+        KeywordCategory('P', ['VU P'], colorIndex: 0)
+      ]);
+      expect(only.categoryOf('H2 VU-P eingeklemmt').label, 'P');
+      expect(only.categoryOf('VU mit P'), KeywordCategory.other);
+    });
+
+    test('die oberste passende Kategorie gewinnt', () {
+      expect(catalog.categoryOf('VU mit Brand'), vu);
+      expect(const KeywordCatalog([brand, vu]).categoryOf('VU mit Brand'), brand);
+    });
+
+    test('Kürzel einlesen und freie Farbe finden', () {
+      expect(KeywordCatalog.parseTerms(' TH, ,THL ,*, VU P'), ['TH', 'THL', 'VU P']);
+      expect(KeywordCatalog.defaults.nextColorIndex, 3);
+    });
   });
 
   test('Sonstige', () {

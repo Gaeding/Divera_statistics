@@ -12,6 +12,7 @@ import '../services/backup_codec.dart';
 import '../services/backup_helper.dart';
 import '../services/backup_reminder.dart';
 import '../services/sync_service.dart';
+import 'keyword_categories_screen.dart';
 import 'setup_guide_screen.dart';
 
 /// Einstellungsbildschirm der App.
@@ -306,6 +307,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   await prefs.setString('home_timeframe', value.key);
                 }
               },
+            ),
+
+            const SizedBox(height: 16),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.label_outline, color: Colors.redAccent),
+                title: const Text('Stichwort-Kategorien'),
+                subtitle: const Text('Eigene Kürzel für Filter und Statistik festlegen'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (context) => const KeywordCategoriesScreen()),
+                ),
+              ),
             ),
 
             const SizedBox(height: 28),
