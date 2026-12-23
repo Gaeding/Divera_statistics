@@ -78,6 +78,12 @@ void main() {
     expect(find.byType(SetupGuideScreen), findsOneWidget);
   });
 
+  testWidgets('erklärt, wo der API-Key erstellt wird', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SetupGuideScreen()));
+    expect(find.textContaining('Reiter „Login“'), findsOneWidget);
+    expect(find.textContaining('+ API-Key'), findsOneWidget);
+  });
+
   testWidgets('erklärt den Wechsel der Stammeinheit', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SetupGuideScreen()));
     final hint = find.textContaining('Einstellungen › Mitgliedschaften › Stammeinheit wechseln');

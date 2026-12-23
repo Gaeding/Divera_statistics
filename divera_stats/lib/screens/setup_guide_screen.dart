@@ -47,17 +47,20 @@ class SetupGuideScreen extends StatelessWidget {
           Text('Willkommen bei Divera Stats', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 8),
           const Text(
-            'Die App wertet deine Alarmierungen aus DIVERA 24/7 aus. Dafür braucht sie einmalig deinen '
-            'persönlichen Accesskey (auch API-Key genannt).',
+            'Die App wertet deine Alarmierungen aus DIVERA 24/7 aus. Dafür braucht sie einen '
+            'API-Key (auch Accesskey genannt) aus deinem DIVERA-Zugang.',
           ),
           const SizedBox(height: 16),
           const _GuideStep(
             number: '1',
-            title: 'Accesskey in DIVERA kopieren',
+            title: 'API-Key in DIVERA erstellen',
             lines: [
               'Melde dich im Browser auf divera247.com mit deinem eigenen Zugang an.',
-              'Öffne die Einstellungen und dort den Bereich „Debug“. Je nach Ansicht kann er auch „Setup“ heißen.',
-              'Kopiere den Accesskey.',
+              'Öffne oben rechts über deine Initialen die Einstellungen und dort den Reiter „Login“.',
+              'Scrolle zu „API-Schlüssel“, tippe auf „+ API-Key“ und vergib einen Namen, zum Beispiel „Divera Stats“.',
+              'Kopiere den Key sofort. DIVERA zeigt ihn nur dieses eine Mal vollständig an.',
+              'Lass „Erneuern“ beim persönlichen Accesskey in Ruhe: Das meldet dich überall bei DIVERA ab.',
+              'Achte auf „Gültig bis“: Nach Ablauf brauchst du einen neuen Key.',
             ],
           ),
           const _GuideStep(

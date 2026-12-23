@@ -7,7 +7,7 @@
 * Einsätze mit unbekannter Status-ID werden als „Status <ID>“ angezeigt und mitgezählt.
 
 ### Einrichtungsanleitung
-* Beim ersten Öffnen erscheint eine Schritt-für-Schritt-Anleitung (Accesskey finden, eintragen, Hintergrund-Abruf erlauben). Sie ist jederzeit in den Einstellungen abrufbar.
+* Beim ersten Öffnen erscheint eine Schritt-für-Schritt-Anleitung (API-Key in DIVERA erstellen, eintragen, Hintergrund-Abruf erlauben). Sie ist jederzeit in den Einstellungen abrufbar.
 * Sonderfall mehrere Einheiten (z. B. Feuerwehr und THW): Die Anleitung erklärt, wie man in DIVERA die Stammeinheit wechselt.
 
 ### Datenschutz & Sicherheit

@@ -183,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: ListTile(
                 leading: const Icon(Icons.menu_book, color: Colors.redAccent),
                 title: const Text('Einrichtungsanleitung'),
-                subtitle: const Text('Accesskey finden, mehrere Einheiten, Hintergrund-Abruf'),
+                subtitle: const Text('API-Key erstellen, mehrere Einheiten, Hintergrund-Abruf'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => SetupGuideScreen.open(context),
               ),
