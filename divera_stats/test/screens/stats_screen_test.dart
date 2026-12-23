@@ -3,10 +3,13 @@ import 'package:divera_stats/models/status_definition.dart';
 import 'package:divera_stats/screens/stats_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test_helpers.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   final now = DateTime(2026, 6, 10, 12);
   final catalog = StatusCatalog(const [
     StatusDefinition(id: 501, name: '3 Min', colorHex: '4CAF50', sorting: 0),
@@ -90,6 +93,30 @@ void main() {
     expect(find.text('Vor 40 Tagen'), findsOneWidget);
     expect(find.byKey(const ValueKey('status-900')), findsOneWidget);
     expect(find.byKey(const ValueKey('status-501')), findsNothing);
+  });
+
+  testWidgets('Beteiligung: Status festlegen, Quote berechnen und merken', (tester) async {
+    await pump(tester);
+    expect(find.textContaining('Lege fest, welche Status'), findsOneWidget);
+    await tester.tap(find.text('Status festlegen'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('attending-0')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('attending-501')));
+    await tester.tap(find.byKey(const ValueKey('attending-502')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(find.text('50 %'), findsOneWidget);
+    expect(find.text('Zugesagt bei 2 von 4 Einsätzen'), findsOneWidget);
+
+    // Bleibt nach dem erneuten Öffnen und ignoriert den Status-Filter.
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    await tester.tap(find.textContaining('Filter anpassen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('status-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Zugesagt bei 2 von 4 Einsätzen'), findsOneWidget);
   });
 
   testWidgets('Jahresvergleich zeigt beide Jahre', (tester) async {

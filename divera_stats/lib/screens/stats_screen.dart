@@ -3,10 +3,12 @@ import 'package:intl/intl.dart';
 
 import '../logic/alarm_filter.dart';
 import '../logic/alarm_statistics.dart';
+import '../logic/participation.dart';
 import '../logic/timeframe.dart';
 import '../logic/year_statistics.dart';
 import '../models/alarm_model.dart';
 import '../models/status_definition.dart';
+import '../services/participation_store.dart';
 import '../ui/colors.dart';
 import '../widgets/charts.dart';
 import '../widgets/year_overview.dart';
@@ -40,6 +42,20 @@ class StatsScreen extends StatefulWidget {
 class _StatsScreenState extends State<StatsScreen> {
   AlarmFilter _filter = const AlarmFilter();
   YearMonth? _drillDownMonth;
+
+  /// Status, die als Zusage zählen; `null`, solange nichts festgelegt ist.
+  Set<int>? _attendingStatusIds;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAttendingStatusIds();
+  }
+
+  Future<void> _loadAttendingStatusIds() async {
+    final ids = await const ParticipationStore().read();
+    if (mounted) setState(() => _attendingStatusIds = ids);
+  }
 
   static const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -93,6 +109,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
               )
             else ...[
+              _buildParticipation(now),
               _section('Status-Verteilung', 200, _buildStatusPie(stats)),
               _section('Einsätze nach Stichwort (FEU / TH / BMA)', 200, _buildKeywordPie(stats)),
               _section(
@@ -174,6 +191,104 @@ class _StatsScreenState extends State<StatsScreen> {
         ],
       ),
     );
+  }
+
+  /// Eigene Beteiligung. Der Status-Filter bleibt hier außen vor: Er würde
+  /// Zusagen oder Absagen aus der Grundmenge entfernen und die Quote verfälschen.
+  Widget _buildParticipation(DateTime now) {
+    final alarms = _filter.copyWith(excludedStatusIds: {}).apply(widget.alarms, now);
+    final attending = _attendingStatusIds;
+    final hasSelection = attending != null && attending.isNotEmpty;
+    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+    final List<Widget> content;
+    if (!hasSelection) {
+      content = [
+        const Text('Lege fest, welche Status als Zusage zählen. Dann zeigt die App, wie oft du dabei warst.'),
+      ];
+    } else {
+      final overall = Participation.of(alarms, attending);
+      final byMonth = Participation.byMonth(alarms, attending, last: 12);
+      final months = byMonth.keys.toList();
+      final values = byMonth.values.toList();
+      content = [
+        Text('${overall.percent} %', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+        Text('Zugesagt bei ${overall.attended} von ${overall.total} Einsätzen'),
+        if (_filter.excludedStatusIds.isNotEmpty) Text('Der Status-Filter wirkt hier nicht.', style: muted),
+        const SizedBox(height: 12),
+        Text('Zusagen je Monat in Prozent', style: muted),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 180,
+          child: CountBarChart(
+            values: [for (final p in values) p.percent],
+            color: Colors.teal,
+            maxY: 100,
+            barWidth: 12,
+            bottomLabel: (i) => months.length <= 7 || (months.length - 1 - i).isEven ? months[i].shortLabel : null,
+            tooltip: (i, v) => '${months[i].shortLabel}: $v %\n${values[i].attended} von ${values[i].total}',
+          ),
+        ),
+      ];
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Eigene Beteiligung', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+              TextButton(onPressed: _editAttendingStatus, child: const Text('Status festlegen')),
+            ],
+          ),
+          ...content,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editAttendingStatus() async {
+    final ids = _statusIds.where((id) => id != Alarm.noResponseStatusId).toList();
+    final selected = {...?_attendingStatusIds};
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Was zählt als Zusage?'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ids.isEmpty
+                ? const Text('Es sind noch keine Status bekannt. Rufe zuerst deine Einsätze ab.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final id in ids)
+                        CheckboxListTile(
+                          key: ValueKey('attending-$id'),
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(widget.statusCatalog.labelFor(id)),
+                          value: selected.contains(id),
+                          onChanged: (checked) =>
+                              setDialogState(() => checked == true ? selected.add(id) : selected.remove(id)),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Speichern')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    await const ParticipationStore().write(selected);
+    if (mounted) setState(() => _attendingStatusIds = selected);
   }
 
   Widget _buildStatusPie(AlarmStatistics stats) {

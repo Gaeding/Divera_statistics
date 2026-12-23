@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -9,6 +10,7 @@ import '../main.dart'; // Zugriff auf den globalen themeNotifier
 import '../services/api_key_store.dart';
 import '../services/backup_codec.dart';
 import '../services/backup_helper.dart';
+import '../services/backup_reminder.dart';
 import '../services/sync_service.dart';
 import 'setup_guide_screen.dart';
 
@@ -46,6 +48,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Zustand für den Dark Mode Schalter
   bool _isDarkMode = false;
 
+  // Backup-Erinnerung und Zeitpunkt des letzten Backups
+  bool _backupReminder = true;
+  DateTime? _lastBackup;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +75,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _apiKeyController.text = key;
       _selectedTimeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
       _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
+      _backupReminder = BackupReminder(prefs).enabled;
+      _lastBackup = BackupReminder(prefs).lastBackup;
       _versionText = 'v${info.version} • Build ${info.buildNumber}';
     });
   }
@@ -323,8 +331,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () async {
                       String message;
                       try {
-                        await BackupHelper.export();
-                        message = 'Backup erstellt.';
+                        final shared = await BackupHelper.export();
+                        message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
+                        final reminder = await BackupReminder.load();
+                        if (mounted) setState(() => _lastBackup = reminder.lastBackup);
                       } catch (e) {
                         message = 'Fehler beim Exportieren: $e';
                       }
@@ -370,6 +380,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ],
+            ),
+
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('An Backup erinnern'),
+              subtitle: Text(
+                _lastBackup == null
+                    ? 'Noch kein Backup erstellt'
+                    : 'Letztes Backup: ${DateFormat('dd.MM.yyyy').format(_lastBackup!)}',
+              ),
+              value: _backupReminder,
+              onChanged: (value) async {
+                setState(() => _backupReminder = value);
+                await (await BackupReminder.load()).setEnabled(value);
+              },
             ),
 
             const SizedBox(height: 28),

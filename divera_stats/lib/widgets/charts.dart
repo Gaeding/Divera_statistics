@@ -90,6 +90,9 @@ class CountBarChart extends StatelessWidget {
   final Color color;
   final double barWidth;
 
+  /// Fester Höchstwert der y-Achse, z. B. 100 für Prozentwerte.
+  final double? maxY;
+
   /// Beschriftung der x-Achse; `null` blendet die Beschriftung für den Index aus.
   final String? Function(int index) bottomLabel;
   final String Function(int index, int value)? tooltip;
@@ -101,6 +104,7 @@ class CountBarChart extends StatelessWidget {
     required this.bottomLabel,
     this.color = Colors.amber,
     this.barWidth = 12,
+    this.maxY,
     this.tooltip,
     this.onBarTap,
   });
@@ -108,7 +112,7 @@ class CountBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maxValue = values.isEmpty ? 0 : values.reduce(math.max);
-    final maxY = math.max(maxValue, 4).toDouble();
+    final maxY = this.maxY ?? math.max(maxValue, 4).toDouble();
     final interval = math.max(1, (maxY / 5).ceil()).toDouble();
 
     return BarChart(

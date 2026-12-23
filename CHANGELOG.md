@@ -13,7 +13,11 @@
 ### Statistik
 * **Kennzahlen:** Einsätze im laufenden Jahr, Durchschnitt pro Monat, letzter Einsatz und stärkster Tag.
 * **Jahresvergleich:** laufendes Jahr und Vorjahr Monat für Monat, dazu der Stand beider Jahre bis zum heutigen Kalendertag. Reicht die gespeicherte Historie nicht aus, weist die App darauf hin.
+* **Eigene Beteiligung:** Anteil der Einsätze mit Zusage, gesamt und je Monat. Welche Status als Zusage zählen, legst du selbst fest.
 * **Mehrere Einheiten:** Einsätze werden je Einheit gespeichert. Nach einem Wechsel der Stammeinheit bleiben die Statusnamen der alten Einheit erhalten, und die Statistik bekommt einen Einheiten-Filter.
+
+### Backup-Erinnerung
+* Die Hauptseite erinnert an ein Backup, wenn das letzte mindestens 30 Tage alt ist und neue Einsätze dazugekommen sind. In den Einstellungen abschaltbar.
 
 ### Datenschutz & Sicherheit
 * Der Accesskey liegt jetzt im sicheren Speicher des Betriebssystems (Android Keystore / iOS Keychain). Ein vorhandener Key wird beim ersten Start automatisch übernommen.

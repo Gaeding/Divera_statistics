@@ -7,6 +7,8 @@ import '../logic/timeframe.dart';
 import '../models/alarm_model.dart';
 import '../models/status_definition.dart';
 import '../services/api_key_store.dart';
+import '../services/backup_helper.dart';
+import '../services/backup_reminder.dart';
 import '../services/database_helper.dart';
 import '../services/sync_log.dart';
 import '../services/sync_service.dart';
@@ -36,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _hasApiKey = false;
   bool _keyChecked = false;
   bool _isDebugMode = false;
+  bool _backupDue = false;
   Timeframe _timeframe = Timeframe.week;
   final SyncService _syncService = SyncService();
 
@@ -88,7 +91,26 @@ class _HomeScreenState extends State<HomeScreen> {
       _allAlarms = alarms;
       _statusCatalog = StatusCatalog(statuses);
       _syncedSince = since;
+      _backupDue = BackupReminder(prefs).isDue(alarms, DateTime.now());
     });
+  }
+
+  /// Backup direkt aus der Erinnerung heraus erstellen.
+  Future<void> _createBackup() async {
+    String message;
+    try {
+      final shared = await BackupHelper.export();
+      message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
+      if (shared && mounted) setState(() => _backupDue = false);
+    } catch (e) {
+      message = 'Fehler beim Exportieren: $e';
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _snoozeBackupReminder() async {
+    setState(() => _backupDue = false);
+    await (await BackupReminder.load()).snooze(DateTime.now());
   }
 
   /// Getter: Filtert die gesamte Alarmliste dynamisch basierend auf dem eingestellten Zeitraum (`_timeframe`).
@@ -389,6 +411,43 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
+
+          if (_backupDue)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.save_alt, color: Colors.redAccent),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text('Zeit für ein Backup', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'DIVERA liefert archivierte Einsätze nicht noch einmal. Mit einem Backup bleibt deine '
+                      'Historie auch bei einem Handywechsel erhalten.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        children: [
+                          TextButton(onPressed: _snoozeBackupReminder, child: const Text('Später')),
+                          TextButton(onPressed: _createBackup, child: const Text('Jetzt sichern')),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
           // Einsatzliste oder Leermeldung
           Expanded(
