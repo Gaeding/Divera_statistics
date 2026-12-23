@@ -55,9 +55,10 @@ class SetupGuideScreen extends StatelessWidget {
             number: '1',
             title: 'API-Key in DIVERA erstellen',
             lines: [
-              'Melde dich im Browser auf divera247.com mit deinem eigenen Zugang an.',
-              'Öffne oben rechts über deine Initialen die Einstellungen und dort den Reiter „Login“.',
-              'Scrolle zu „API-Schlüssel“, tippe auf „+ API-Key“ und vergib einen Namen, zum Beispiel „Divera Stats“.',
+              'In der DIVERA-App: Tippe auf das Zahnrad (Einstellungen), dann auf „Account“ und '
+                  '„Mehr Einstellungen öffnen“.',
+              'Oder im Browser: Melde dich auf divera247.com an und öffne die Einstellungen.',
+              'Scrolle im Reiter „Login“ zu „API-Schlüssel“, tippe auf „+ API-Key“ und vergib einen Namen, zum Beispiel „Divera Stats“.',
               'Kopiere den Key sofort. DIVERA zeigt ihn nur dieses eine Mal vollständig an.',
               'Lass „Erneuern“ beim persönlichen Accesskey in Ruhe: Das meldet dich überall bei DIVERA ab.',
               'Achte auf „Gültig bis“: Nach Ablauf brauchst du einen neuen Key.',

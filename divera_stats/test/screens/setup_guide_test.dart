@@ -81,6 +81,7 @@ void main() {
   testWidgets('erklärt, wo der API-Key erstellt wird', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SetupGuideScreen()));
     expect(find.textContaining('Reiter „Login“'), findsOneWidget);
+    expect(find.textContaining('„Mehr Einstellungen öffnen“'), findsOneWidget);
     expect(find.textContaining('+ API-Key'), findsOneWidget);
   });
 
