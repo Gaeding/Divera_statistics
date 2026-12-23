@@ -12,8 +12,9 @@ import '../models/status_definition.dart';
 /// * v3: Tabelle `statuses` (Status-Definitionen der Einheit) und Reparatur
 ///   von Datumswerten, die durch den fehlerhaften Backup-Import vor v1.2.0
 ///   um den Faktor 1000 zu groß gespeichert wurden.
+/// * v4: Spalte `unit` (Name der Einheit) in `alarms` und `statuses`
 class DatabaseHelper {
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
 
   /// Datumswerte oberhalb dieser Grenze (Jahr 3000 in ms) sind fehlerhaft.
   static const int corruptDateThresholdMs = 32503680000000;
@@ -59,7 +60,8 @@ class DatabaseHelper {
         text TEXT,
         date INTEGER,
         address TEXT,
-        myStatusId INTEGER DEFAULT 0
+        myStatusId INTEGER DEFAULT 0,
+        unit TEXT NOT NULL DEFAULT ''
       )
     ''');
     await _createStatusTable(db);
@@ -71,7 +73,8 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY,
         name TEXT,
         colorHex TEXT,
-        sorting INTEGER
+        sorting INTEGER,
+        unit TEXT NOT NULL DEFAULT ''
       )
     ''');
   }
@@ -86,6 +89,13 @@ class DatabaseHelper {
         'UPDATE alarms SET date = date / 1000 WHERE date > ?',
         [corruptDateThresholdMs],
       );
+    }
+    if (oldVersion < 4) {
+      await db.execute("ALTER TABLE alarms ADD COLUMN unit TEXT NOT NULL DEFAULT ''");
+      // Unter v3 wurde die Status-Tabelle gerade erst mit der Spalte angelegt.
+      if (oldVersion == 3) {
+        await db.execute("ALTER TABLE statuses ADD COLUMN unit TEXT NOT NULL DEFAULT ''");
+      }
     }
   }
 
@@ -127,16 +137,45 @@ class DatabaseHelper {
     return db.delete('alarms', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Ersetzt die gespeicherten Status-Definitionen, wenn die API welche liefert.
+  /// Ordnet Einsätze ohne Einheit (ältere App-Versionen, Backups) der Einheit
+  /// [unit] zu, soweit das sicher ist.
+  ///
+  /// Status-IDs gehören immer zu genau einer Einheit: Einsätze mit einem Status
+  /// aus [statuses] stammen also aus [unit]. Einsätze ohne Rückmeldung werden nur
+  /// zugeordnet, wenn nichts auf eine zweite Einheit hindeutet.
+  Future<void> assignUnit(String unit, List<StatusDefinition> statuses) async {
+    if (unit.isEmpty || statuses.isEmpty) return;
+    final db = await database;
+    final ids = statuses.map((s) => s.id).join(',');
+    await db.transaction((txn) async {
+      await txn.rawUpdate("UPDATE alarms SET unit = ? WHERE unit = '' AND myStatusId IN ($ids)", [unit]);
+      final foreign = await txn.rawQuery(
+        "SELECT 1 FROM alarms WHERE (unit = '' AND myStatusId <> 0) OR (unit <> '' AND unit <> ?) LIMIT 1",
+        [unit],
+      );
+      if (foreign.isEmpty) {
+        await txn.rawUpdate("UPDATE alarms SET unit = ? WHERE unit = ''", [unit]);
+      }
+    });
+  }
+
+  /// Ersetzt die gespeicherten Status-Definitionen der Einheit [unit]. Die
+  /// Definitionen anderer Einheiten bleiben erhalten, damit deren Einsätze nach
+  /// einem Wechsel der Stammeinheit ihre Statusnamen behalten.
   /// Eine leere Liste lässt den Bestand unverändert (z. B. bei Teilantworten).
-  Future<void> replaceStatuses(List<StatusDefinition> statuses) async {
+  Future<void> replaceStatuses(List<StatusDefinition> statuses, {String unit = ''}) async {
     if (statuses.isEmpty) return;
     final db = await database;
     await db.transaction((txn) async {
-      await txn.delete('statuses');
+      await txn.delete('statuses', where: 'unit = ?', whereArgs: [unit]);
+      // Definitionen aus Versionen ohne Einheit: Teilen sie IDs mit den neuen,
+      // stammen sie aus derselben Einheit und sind damit überholt.
+      final ids = statuses.map((s) => s.id).join(',');
+      final sameUnit = await txn.rawQuery("SELECT 1 FROM statuses WHERE unit = '' AND id IN ($ids) LIMIT 1");
+      if (sameUnit.isNotEmpty) await txn.delete('statuses', where: "unit = ''");
       final batch = txn.batch();
       for (final s in statuses) {
-        batch.insert('statuses', s.toMap());
+        batch.insert('statuses', s.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });

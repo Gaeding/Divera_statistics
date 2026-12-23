@@ -6,12 +6,16 @@ class PullResult {
   final List<Alarm> alarms;
   final List<StatusDefinition> statuses;
 
+  /// Name der Einheit, aus der die Daten stammen; leer, wenn DIVERA keinen liefert.
+  final String unit;
+
   /// Anzahl der Alarm-Einträge, die wegen fehlender ID/Datum verworfen wurden.
   final int skippedAlarms;
 
   const PullResult({
     required this.alarms,
     required this.statuses,
+    this.unit = '',
     this.skippedAlarms = 0,
   });
 }
@@ -21,6 +25,9 @@ class PullResult {
 /// Reine Funktion ohne I/O, damit sie mit Beispiel-Antworten getestet werden kann.
 PullResult parsePullResponse(Object? decoded) {
   final data = _asMap(_asMap(decoded)?['data']);
+
+  final cluster = _asMap(data?['cluster']);
+  final unit = (cluster?['name'] ?? '').toString().trim();
 
   final alarms = <Alarm>[];
   var skipped = 0;
@@ -32,14 +39,13 @@ PullResult parsePullResponse(Object? decoded) {
       if (alarm == null) {
         skipped++;
       } else {
-        alarms.add(alarm);
+        alarms.add(alarm.copyWith(unit: unit));
       }
     }
   }
   alarms.sort((a, b) => b.date.compareTo(a.date));
 
   final statuses = <StatusDefinition>[];
-  final cluster = _asMap(data?['cluster']);
   final statusMap = _asMap(cluster?['status']);
   final sorting = cluster?['statussorting'];
   final sortIndex = <int, int>{};
@@ -59,11 +65,12 @@ PullResult parsePullResponse(Object? decoded) {
         name: (map['name'] ?? '').toString(),
         colorHex: (map['color_hex'] ?? '').toString().replaceAll('#', ''),
         sorting: sortIndex[id] ?? int.tryParse('${map['sorting']}') ?? 999,
+        unit: unit,
       ));
     });
   }
 
-  return PullResult(alarms: alarms, statuses: statuses, skippedAlarms: skipped);
+  return PullResult(alarms: alarms, statuses: statuses, unit: unit, skippedAlarms: skipped);
 }
 
 Map<String, dynamic>? _asMap(Object? value) {

@@ -18,6 +18,9 @@ class SyncService {
   static const String prefLastSyncSuccess = 'last_sync_success';
   static const String prefLastSyncSource = 'last_sync_source';
 
+  /// Name der Einheit beim letzten erfolgreichen Abruf.
+  static const String prefLastSyncUnit = 'last_sync_unit';
+
   /// Zeitpunkt des ersten erfolgreichen Syncs: ab hier ist die Historie lückenlos,
   /// sofern danach regelmäßig synchronisiert wurde.
   static const String prefFirstSyncTime = 'first_sync_time';
@@ -47,7 +50,9 @@ class SyncService {
         onRawBody: saveRawResponse ? _saveRawResponse : null,
       );
       await database.insertAlarms(result.alarms);
-      await database.replaceStatuses(result.statuses);
+      await database.assignUnit(result.unit, result.statuses);
+      await database.replaceStatuses(result.statuses, unit: result.unit);
+      await (await SharedPreferences.getInstance()).setString(prefLastSyncUnit, result.unit);
       await _recordStatus(true, source);
       await log.append(source, true, detail: '${result.alarms.length} Alarme');
       return result;

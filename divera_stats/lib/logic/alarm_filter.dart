@@ -40,10 +40,14 @@ class AlarmFilter {
   final KeywordSelection keyword;
   final Set<int> excludedStatusIds;
 
+  /// Name der Einheit, `''` für Einsätze ohne Zuordnung, `null` für alle.
+  final String? unit;
+
   const AlarmFilter({
     this.timeframe = Timeframe.all,
     this.keyword = const KeywordSelection.all(),
     this.excludedStatusIds = const {},
+    this.unit,
   });
 
   AlarmFilter copyWith({
@@ -55,16 +59,27 @@ class AlarmFilter {
       timeframe: timeframe ?? this.timeframe,
       keyword: keyword ?? this.keyword,
       excludedStatusIds: excludedStatusIds ?? this.excludedStatusIds,
+      unit: unit,
     );
   }
 
   bool matches(Alarm alarm, DateTime now) {
-    return timeframe.contains(alarm.date, now) &&
+    return (unit == null || alarm.unit == unit) &&
+        timeframe.contains(alarm.date, now) &&
         keyword.matches(alarm) &&
         !excludedStatusIds.contains(alarm.myStatusId);
   }
 
   List<Alarm> apply(Iterable<Alarm> alarms, DateTime now) => alarms.where((a) => matches(a, now)).toList();
+
+  /// Auswählbare Einheiten, alphabetisch und zuletzt `''` für Einsätze ohne
+  /// Zuordnung. Leer, solange es nur eine Einheit gibt und nichts zu trennen ist.
+  static List<String> availableUnits(Iterable<Alarm> alarms) {
+    final units = alarms.map((a) => a.unit).toSet();
+    final named = units.where((u) => u.isNotEmpty).toList()..sort();
+    if (named.length < 2) return const [];
+    return [...named, if (units.contains('')) ''];
+  }
 
   /// Verfügbare Stichwort-Auswahlen: Kategorien zuerst, dann alle vorkommenden
   /// Stichworte alphabetisch.

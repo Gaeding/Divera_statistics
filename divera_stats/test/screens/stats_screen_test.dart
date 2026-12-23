@@ -64,6 +64,34 @@ void main() {
     expect(find.textContaining('unabhängig vom gewählten Zeitraum'), findsOneWidget);
   });
 
+  testWidgets('eine Einheit: kein Einheiten-Filter', (tester) async {
+    await pump(tester, override: [alarm(id: 1, unit: 'FF', date: DateTime(2026, 6, 1)), alarm(id: 2)]);
+    await tester.tap(find.textContaining('Filter anpassen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alle Einheiten'), findsNothing);
+  });
+
+  testWidgets('mehrere Einheiten lassen sich getrennt auswerten', (tester) async {
+    await pump(tester, override: [
+      alarm(id: 1, unit: 'FF', status: 501, date: DateTime(2026, 6, 1)),
+      alarm(id: 2, unit: 'FF', status: 501, date: DateTime(2026, 6, 2)),
+      alarm(id: 3, unit: 'THW', title: 'THV', status: 900, date: DateTime(2026, 5, 1)),
+    ]);
+    expect(find.text('Filter anpassen (3 Einsätze)'), findsOneWidget);
+    await tester.tap(find.textContaining('Filter anpassen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alle Einheiten'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('THW').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Filter anpassen (1 Einsätze)'), findsOneWidget);
+    expect(find.text('Einheit: THW'), findsOneWidget);
+    expect(find.text('Vor 40 Tagen'), findsOneWidget);
+    expect(find.byKey(const ValueKey('status-900')), findsOneWidget);
+    expect(find.byKey(const ValueKey('status-501')), findsNothing);
+  });
+
   testWidgets('Jahresvergleich zeigt beide Jahre', (tester) async {
     await pump(tester, override: [
       ...alarms,

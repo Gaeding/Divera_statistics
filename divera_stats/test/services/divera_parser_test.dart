@@ -14,6 +14,13 @@ void main() {
     expect(result.alarms.last.myStatusId, 501);
   });
 
+  test('ordnet Alarme und Status der Einheit zu', () {
+    final result = parsePullResponse(fixture);
+    expect(result.unit, 'Feuerwehr Musterstadt');
+    expect(result.alarms.map((a) => a.unit).toSet(), {'Feuerwehr Musterstadt'});
+    expect(result.statuses.map((s) => s.unit).toSet(), {'Feuerwehr Musterstadt'});
+  });
+
   test('zählt verworfene Einträge (ohne Datum oder kein Objekt)', () {
     expect(parsePullResponse(fixture).skippedAlarms, 2);
   });

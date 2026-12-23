@@ -43,7 +43,21 @@ class _StatsScreenState extends State<StatsScreen> {
 
   static const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-  List<int> get _statusIds => widget.statusCatalog.orderedIds(widget.alarms.map((a) => a.myStatusId));
+  /// Einsätze der gewählten Einheit (ohne Auswahl: alle).
+  List<Alarm> get _unitAlarms => AlarmFilter(unit: _filter.unit).apply(widget.alarms, widget.now ?? DateTime.now());
+
+  List<int> get _statusIds {
+    final inData = _unitAlarms.map((a) => a.myStatusId).toSet();
+    final ids = widget.statusCatalog.orderedIds(inData);
+    final unit = _filter.unit;
+    if (unit == null) return ids;
+    // Status anderer Einheiten ausblenden, wenn eine Einheit gewählt ist
+    return ids
+        .where((id) => id == Alarm.noResponseStatusId || inData.contains(id) || widget.statusCatalog[id]?.unit == unit)
+        .toList();
+  }
+
+  static String _unitLabel(String unit) => unit.isEmpty ? 'Ohne Zuordnung' : unit;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +65,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final filtered = _filter.apply(widget.alarms, now);
     final stats = AlarmStatistics(filtered);
     // Kennzahlen und Jahresvergleich haben ihren eigenen Zeitraum, folgen aber
-    // dem Stichwort- und Status-Filter.
+    // dem Einheiten-, Stichwort- und Status-Filter.
     final anyTime = _filter.copyWith(timeframe: Timeframe.all).apply(widget.alarms, now);
 
     return Scaffold(
@@ -110,7 +124,7 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   List<Widget> _buildYearOverview(List<Alarm> alarms, DateTime now) {
-    final dates = widget.alarms.map((a) => a.date);
+    final dates = _unitAlarms.map((a) => a.date);
     final yearStats = YearStatistics(
       alarms,
       now: now,
@@ -233,7 +247,8 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Widget _buildFilterCard(int count) {
-    final keywords = AlarmFilter.availableKeywords(widget.alarms);
+    final units = AlarmFilter.availableUnits(widget.alarms);
+    final keywords = AlarmFilter.availableKeywords(_unitAlarms);
     final selectedKeyword = keywords.contains(_filter.keyword) ? _filter.keyword : const KeywordSelection.all();
     final statusIds = _statusIds;
     final catalog = widget.statusCatalog;
@@ -256,6 +271,24 @@ class _StatsScreenState extends State<StatsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Divider(),
+                if (units.isNotEmpty) ...[
+                  DropdownButtonFormField<String?>(
+                    initialValue: _filter.unit,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Einheit',
+                      prefixIcon: Icon(Icons.groups, size: 20),
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('Alle Einheiten')),
+                      for (final u in units)
+                        DropdownMenuItem(value: u, child: Text(_unitLabel(u), overflow: TextOverflow.ellipsis)),
+                    ],
+                    // Stichworte und Status sind je Einheit verschieden, daher zurücksetzen
+                    onChanged: (u) => setState(() => _filter = AlarmFilter(timeframe: _filter.timeframe, unit: u)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 DropdownButtonFormField<Timeframe>(
                   initialValue: _filter.timeframe,
                   decoration: const InputDecoration(
@@ -271,6 +304,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<KeywordSelection>(
+                  key: ValueKey('keyword-${_filter.unit}'),
                   initialValue: selectedKeyword,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -362,6 +396,7 @@ class _StatsScreenState extends State<StatsScreen> {
 
   String _filterSummary(int totalStatuses) {
     final parts = <String>[
+      if (_filter.unit != null) 'Einheit: ${_unitLabel(_filter.unit!)}',
       if (_filter.timeframe != Timeframe.all) 'Zeit: ${_filter.timeframe.shortLabel}',
       if (!_filter.keyword.isAll) 'Stichwort: ${_filter.keyword.label}',
       if (_drillDownMonth != null) 'Monat: ${_drillDownMonth!.shortLabel}',

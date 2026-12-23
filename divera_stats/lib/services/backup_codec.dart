@@ -16,9 +16,12 @@ class BackupFormatException implements Exception {
 /// Format v2 (ab App-Version 1.2.0):
 /// ```json
 /// {"format": "divera_stats_backup", "version": 2, "exportedAt": "...",
-///  "alarms": [{"id": 1, "title": "FEU 2", "date": 1700000000000, "statusId": 0}]}
+///  "alarms": [{"id": 1, "title": "FEU 2", "date": 1700000000000, "statusId": 0,
+///              "unit": "Feuerwehr Musterstadt"}]}
 /// ```
-/// Exportiert werden nur Stichwort, Zeitpunkt und eigener Status. Adresse und
+/// `unit` fehlt, wenn die Einheit unbekannt ist.
+///
+/// Exportiert werden nur Stichwort, Zeitpunkt, eigener Status und Einheit. Adresse und
 /// Einsatztext bleiben auf dem Gerät, weil der Text oft Adressen, Namen oder
 /// Patienteninformationen enthält.
 ///
@@ -40,6 +43,7 @@ class BackupCodec {
             'title': a.title,
             'date': a.date.millisecondsSinceEpoch,
             'statusId': a.myStatusId,
+            if (a.unit.isNotEmpty) 'unit': a.unit,
           },
       ],
     });
@@ -83,6 +87,7 @@ class BackupCodec {
         date: DateTime.fromMillisecondsSinceEpoch(dateMs),
         address: '',
         myStatusId: _toInt(entry[statusField]),
+        unit: (entry['unit'] ?? '').toString(),
       ));
     }
     return alarms;

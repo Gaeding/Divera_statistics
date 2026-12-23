@@ -13,10 +13,11 @@
 ### Statistik
 * **Kennzahlen:** Einsätze im laufenden Jahr, Durchschnitt pro Monat, letzter Einsatz und stärkster Tag.
 * **Jahresvergleich:** laufendes Jahr und Vorjahr Monat für Monat, dazu der Stand beider Jahre bis zum heutigen Kalendertag. Reicht die gespeicherte Historie nicht aus, weist die App darauf hin.
+* **Mehrere Einheiten:** Einsätze werden je Einheit gespeichert. Nach einem Wechsel der Stammeinheit bleiben die Statusnamen der alten Einheit erhalten, und die Statistik bekommt einen Einheiten-Filter.
 
 ### Datenschutz & Sicherheit
 * Der Accesskey liegt jetzt im sicheren Speicher des Betriebssystems (Android Keystore / iOS Keychain). Ein vorhandener Key wird beim ersten Start automatisch übernommen.
-* Der Backup-Export enthält nur noch Stichwort, Zeitpunkt und eigenen Status. **Einsatztexte werden nicht mehr exportiert**, weil sie oft Adressen, Namen oder Patienteninformationen enthalten.
+* Der Backup-Export enthält nur noch Stichwort, Zeitpunkt, eigenen Status und Einheit. **Einsatztexte werden nicht mehr exportiert**, weil sie oft Adressen, Namen oder Patienteninformationen enthalten.
 * Die komplette API-Antwort wird nur noch im Debug-Modus gespeichert. Alte Rohdaten-Dateien werden beim Start gelöscht.
 * Fehlermeldungen enthalten nie den Accesskey.
 

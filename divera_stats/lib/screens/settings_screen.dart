@@ -312,7 +312,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 8),
             const Text(
               'Exportiere deine Statistiken als Backup oder spiele ein Backup auf einem anderen Gerät ein. '
-              'Das Backup enthält nur Stichwort, Zeitpunkt und deinen Status – keine Adressen und keine Einsatztexte.',
+              'Das Backup enthält nur Stichwort, Zeitpunkt, deinen Status und die Einheit – keine Adressen und keine Einsatztexte.',
               style: TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 12),
@@ -383,6 +383,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (!snapshot.hasData) return const SizedBox.shrink();
                 final prefs = snapshot.data!;
                 final lastSyncStr = prefs.getString(SyncService.prefLastSyncTime);
+                final unit = prefs.getString(SyncService.prefLastSyncUnit) ?? '';
                 final lastSuccess = prefs.getBool(SyncService.prefLastSyncSuccess) ?? false;
 
                 String formattedTime = 'Noch kein Abruf erfolgt';
@@ -417,6 +418,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text('Zeitpunkt: $formattedTime', style: const TextStyle(fontSize: 13)),
+                                  if (unit.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text('Einheit: $unit', style: const TextStyle(fontSize: 13)),
+                                  ],
                                   const SizedBox(height: 2),
                                   Text(
                                     'Status: ${lastSyncStr == null ? "Keine Daten" : (lastSuccess ? "Erfolgreich" : "Fehlgeschlagen")}',
