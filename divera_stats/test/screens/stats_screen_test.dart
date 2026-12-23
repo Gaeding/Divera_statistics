@@ -43,6 +43,38 @@ void main() {
     expect(find.text('Keine Rückmeldung (1)'), findsOneWidget);
   });
 
+  testWidgets('Kennzahlen bleiben beim Wechsel des Zeitraums, folgen aber dem Status-Filter', (tester) async {
+    await pump(tester);
+    expect(find.text('Einsätze 2026'), findsOneWidget);
+    expect(find.text('4'), findsWidgets);
+    expect(find.text('Vor 9 Tagen'), findsOneWidget);
+    expect(find.textContaining('Für 2025 sind keine Einsätze gespeichert'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Filter anpassen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('status-501')));
+    await tester.pumpAndSettle();
+    expect(find.text('Vor 40 Tagen'), findsOneWidget);
+
+    await tester.tap(find.text('Alle Einsätze'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Letzte 24 Stunden').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Vor 40 Tagen'), findsOneWidget);
+    expect(find.textContaining('unabhängig vom gewählten Zeitraum'), findsOneWidget);
+  });
+
+  testWidgets('Jahresvergleich zeigt beide Jahre', (tester) async {
+    await pump(tester, override: [
+      ...alarms,
+      alarm(id: 10, date: DateTime(2025, 1, 5)),
+      alarm(id: 11, date: DateTime(2025, 6, 10, 23)),
+      alarm(id: 12, date: DateTime(2025, 11, 1)),
+    ]);
+    expect(find.text('Jahresvergleich 2025 / 2026'), findsOneWidget);
+    expect(find.text('Jeweils bis 10.06.: 4 Einsätze, im Vorjahr 2 (+100 %)'), findsOneWidget);
+  });
+
   testWidgets('zeigt Hinweis zur Datenbasis', (tester) async {
     await pump(tester);
     expect(find.textContaining('seit 15.01.2026'), findsOneWidget);

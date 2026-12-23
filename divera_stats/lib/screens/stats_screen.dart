@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 import '../logic/alarm_filter.dart';
 import '../logic/alarm_statistics.dart';
 import '../logic/timeframe.dart';
+import '../logic/year_statistics.dart';
 import '../models/alarm_model.dart';
 import '../models/status_definition.dart';
 import '../ui/colors.dart';
 import '../widgets/charts.dart';
+import '../widgets/year_overview.dart';
 
 /// Statistik-Ansicht mit Filtern (Zeitraum, Stichwort, Status) und Diagrammen.
 ///
@@ -48,6 +50,9 @@ class _StatsScreenState extends State<StatsScreen> {
     final now = widget.now ?? DateTime.now();
     final filtered = _filter.apply(widget.alarms, now);
     final stats = AlarmStatistics(filtered);
+    // Kennzahlen und Jahresvergleich haben ihren eigenen Zeitraum, folgen aber
+    // dem Stichwort- und Status-Filter.
+    final anyTime = _filter.copyWith(timeframe: Timeframe.all).apply(widget.alarms, now);
 
     return Scaffold(
       appBar: AppBar(
@@ -62,6 +67,7 @@ class _StatsScreenState extends State<StatsScreen> {
           children: [
             _buildFilterCard(filtered.length),
             if (widget.syncedSince != null) _buildCoverageHint(widget.syncedSince!),
+            if (anyTime.isNotEmpty) ..._buildYearOverview(anyTime, now),
             if (filtered.isEmpty)
               const Center(
                 child: Padding(
@@ -101,6 +107,26 @@ class _StatsScreenState extends State<StatsScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _buildYearOverview(List<Alarm> alarms, DateTime now) {
+    final dates = widget.alarms.map((a) => a.date);
+    final yearStats = YearStatistics(
+      alarms,
+      now: now,
+      dataStart: dates.isEmpty ? null : dates.reduce((a, b) => a.isBefore(b) ? a : b),
+    );
+    return [
+      KeyFigures(stats: yearStats),
+      if (_filter.timeframe != Timeframe.all)
+        const Text(
+          'Kennzahlen und Jahresvergleich sind unabhängig vom gewählten Zeitraum.',
+          style: TextStyle(fontSize: 12, color: Colors.grey),
+        ),
+      const SizedBox(height: 16),
+      YearComparison(stats: yearStats),
+      const SizedBox(height: 24),
+    ];
   }
 
   Widget _section(String title, double height, Widget child) {
