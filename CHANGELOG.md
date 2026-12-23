@@ -6,9 +6,24 @@
 * **Status-Rückmeldungen kommen aus DIVERA:** Namen und Farben der eigenen Status („3 Min“, „8 Min“, …) werden aus der API gelesen statt fest im Code zu stehen. Bisher funktionierte die Anzeige nur für eine einzige Einheit; bei allen anderen fielen Einsätze sogar komplett aus der Statistik.
 * Einsätze mit unbekannter Status-ID werden als „Status <ID>“ angezeigt und mitgezählt.
 
+### Einrichtungsanleitung
+* Beim ersten Öffnen erscheint eine Schritt-für-Schritt-Anleitung (API-Key in DIVERA erstellen, eintragen, Hintergrund-Abruf erlauben). Sie ist jederzeit in den Einstellungen abrufbar.
+* Sonderfall mehrere Einheiten (z. B. Feuerwehr und THW): Die Anleitung erklärt, wie man in DIVERA die Stammeinheit wechselt.
+
+### Statistik
+* **Kennzahlen:** Einsätze im laufenden Jahr, Durchschnitt pro Monat, letzter Einsatz und stärkster Tag.
+* **Jahresvergleich:** laufendes Jahr und Vorjahr Monat für Monat, dazu der Stand beider Jahre bis zum heutigen Kalendertag. Reicht die gespeicherte Historie nicht aus, weist die App darauf hin.
+* **Eigene Beteiligung:** Anteil der Einsätze mit Zusage, gesamt und je Monat. Welche Status als Zusage zählen, legst du selbst fest.
+* **Heatmap:** Einsätze nach Wochentag und Uhrzeit in Zwei-Stunden-Blöcken.
+* **Eigene Stichwort-Kategorien:** Unter „Einstellungen“ lassen sich Namen, Kürzel und Reihenfolge festlegen. BMA, FEU und TH bleiben als Vorgabe.
+* **Mehrere Einheiten:** Einsätze werden je Einheit gespeichert. Nach einem Wechsel der Stammeinheit bleiben die Statusnamen der alten Einheit erhalten, und die Statistik bekommt einen Einheiten-Filter.
+
+### Backup-Erinnerung
+* Die Hauptseite erinnert an ein Backup, wenn das letzte mindestens 30 Tage alt ist und neue Einsätze dazugekommen sind. In den Einstellungen abschaltbar.
+
 ### Datenschutz & Sicherheit
 * Der Accesskey liegt jetzt im sicheren Speicher des Betriebssystems (Android Keystore / iOS Keychain). Ein vorhandener Key wird beim ersten Start automatisch übernommen.
-* Der Backup-Export enthält nur noch Stichwort, Zeitpunkt und eigenen Status. **Einsatztexte werden nicht mehr exportiert**, weil sie oft Adressen, Namen oder Patienteninformationen enthalten.
+* Der Backup-Export enthält nur noch Stichwort, Zeitpunkt, eigenen Status und Einheit. **Einsatztexte werden nicht mehr exportiert**, weil sie oft Adressen, Namen oder Patienteninformationen enthalten.
 * Die komplette API-Antwort wird nur noch im Debug-Modus gespeichert. Alte Rohdaten-Dateien werden beim Start gelöscht.
 * Fehlermeldungen enthalten nie den Accesskey.
 

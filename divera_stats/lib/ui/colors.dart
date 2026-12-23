@@ -20,15 +20,19 @@ extension StatusCatalogColors on StatusCatalog {
   Color colorFor(int statusId) => colorFromHex(colorHexFor(statusId));
 }
 
+/// Farben der Stichwort-Kategorien, siehe [KeywordCategory.colorIndex].
+const List<Color> _keywordPalette = [
+  Colors.deepOrange,
+  Colors.blue,
+  Colors.purple,
+  Colors.teal,
+  Colors.amber,
+  Colors.pink,
+  Colors.lightGreen,
+  Colors.brown,
+];
+
 Color keywordColor(KeywordCategory category) {
-  switch (category) {
-    case KeywordCategory.feu:
-      return Colors.deepOrange;
-    case KeywordCategory.th:
-      return Colors.blue;
-    case KeywordCategory.bma:
-      return Colors.purple;
-    case KeywordCategory.other:
-      return Colors.blueGrey;
-  }
+  final i = category.colorIndex;
+  return i >= 0 && i < _keywordPalette.length ? _keywordPalette[i] : Colors.blueGrey;
 }

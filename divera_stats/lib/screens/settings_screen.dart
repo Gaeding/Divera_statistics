@@ -1,16 +1,19 @@
 import 'dart:io';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../helpers/api_key_guide_helper.dart';
 import '../logic/timeframe.dart';
 import '../main.dart'; // Zugriff auf den globalen themeNotifier
 import '../services/api_key_store.dart';
 import '../services/backup_codec.dart';
 import '../services/backup_helper.dart';
+import '../services/backup_reminder.dart';
 import '../services/sync_service.dart';
+import 'keyword_categories_screen.dart';
+import 'setup_guide_screen.dart';
 
 /// Einstellungsbildschirm der App.
 /// Erlaubt die direkte Verwaltung von API-Key (mit eigenem Speicher-Button),
@@ -46,6 +49,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Zustand für den Dark Mode Schalter
   bool _isDarkMode = false;
 
+  // Backup-Erinnerung und Zeitpunkt des letzten Backups
+  bool _backupReminder = true;
+  DateTime? _lastBackup;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +76,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _apiKeyController.text = key;
       _selectedTimeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
       _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
+      _backupReminder = BackupReminder(prefs).enabled;
+      _lastBackup = BackupReminder(prefs).lastBackup;
       _versionText = 'v${info.version} • Build ${info.buildNumber}';
     });
   }
@@ -176,6 +185,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // --- Einrichtungsanleitung, jederzeit abrufbar ---
+            Card(
+              margin: const EdgeInsets.only(bottom: 20),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.menu_book, color: Colors.redAccent),
+                title: const Text('Einrichtungsanleitung'),
+                subtitle: const Text('API-Key erstellen, mehrere Einheiten, Hintergrund-Abruf'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => SetupGuideScreen.open(context),
+              ),
+            ),
+
             // --- Sektion: API-Konfiguration & Key-Buttons direkt darunter ---
             const Text(
               'API-Konfiguration',
@@ -197,7 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.help_outline, color: Colors.redAccent),
                   tooltip: 'Wo finde ich meinen API-Key?',
-                  onPressed: () => ApiKeyGuideHelper.showGuideDialog(context),
+                  onPressed: () => SetupGuideScreen.open(context),
                 ),
               ),
             ),
@@ -269,6 +291,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
             DropdownButtonFormField<Timeframe>(
               initialValue: _selectedTimeframe,
+              isExpanded: true,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.calendar_view_week),
@@ -286,6 +309,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
 
+            const SizedBox(height: 16),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.label_outline, color: Colors.redAccent),
+                title: const Text('Stichwort-Kategorien'),
+                subtitle: const Text('Eigene Kürzel für Filter und Statistik festlegen'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (context) => const KeywordCategoriesScreen()),
+                ),
+              ),
+            ),
+
             const SizedBox(height: 28),
             const Divider(),
             const SizedBox(height: 12),
@@ -298,7 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 8),
             const Text(
               'Exportiere deine Statistiken als Backup oder spiele ein Backup auf einem anderen Gerät ein. '
-              'Das Backup enthält nur Stichwort, Zeitpunkt und deinen Status – keine Adressen und keine Einsatztexte.',
+              'Das Backup enthält nur Stichwort, Zeitpunkt, deinen Status und die Einheit – keine Adressen und keine Einsatztexte.',
               style: TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 12),
@@ -309,8 +348,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () async {
                       String message;
                       try {
-                        await BackupHelper.export();
-                        message = 'Backup erstellt.';
+                        final shared = await BackupHelper.export();
+                        message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
+                        final reminder = await BackupReminder.load();
+                        if (mounted) setState(() => _lastBackup = reminder.lastBackup);
                       } catch (e) {
                         message = 'Fehler beim Exportieren: $e';
                       }
@@ -358,6 +399,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
 
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('An Backup erinnern'),
+              subtitle: Text(
+                _lastBackup == null
+                    ? 'Noch kein Backup erstellt'
+                    : 'Letztes Backup: ${DateFormat('dd.MM.yyyy').format(_lastBackup!)}',
+              ),
+              value: _backupReminder,
+              onChanged: (value) async {
+                setState(() => _backupReminder = value);
+                await (await BackupReminder.load()).setEnabled(value);
+              },
+            ),
+
             const SizedBox(height: 28),
             const Divider(),
             const SizedBox(height: 12),
@@ -369,6 +426,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (!snapshot.hasData) return const SizedBox.shrink();
                 final prefs = snapshot.data!;
                 final lastSyncStr = prefs.getString(SyncService.prefLastSyncTime);
+                final unit = prefs.getString(SyncService.prefLastSyncUnit) ?? '';
                 final lastSuccess = prefs.getBool(SyncService.prefLastSyncSuccess) ?? false;
 
                 String formattedTime = 'Noch kein Abruf erfolgt';
@@ -403,6 +461,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text('Zeitpunkt: $formattedTime', style: const TextStyle(fontSize: 13)),
+                                  if (unit.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text('Einheit: $unit', style: const TextStyle(fontSize: 13)),
+                                  ],
                                   const SizedBox(height: 2),
                                   Text(
                                     'Status: ${lastSyncStr == null ? "Keine Daten" : (lastSuccess ? "Erfolgreich" : "Fehlgeschlagen")}',

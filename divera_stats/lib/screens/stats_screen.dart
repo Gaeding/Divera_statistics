@@ -3,11 +3,17 @@ import 'package:intl/intl.dart';
 
 import '../logic/alarm_filter.dart';
 import '../logic/alarm_statistics.dart';
+import '../logic/participation.dart';
 import '../logic/timeframe.dart';
+import '../logic/year_statistics.dart';
 import '../models/alarm_model.dart';
 import '../models/status_definition.dart';
+import '../services/keyword_catalog_store.dart';
+import '../services/participation_store.dart';
 import '../ui/colors.dart';
 import '../widgets/charts.dart';
+import '../widgets/week_heatmap.dart';
+import '../widgets/year_overview.dart';
 
 /// Statistik-Ansicht mit Filtern (Zeitraum, Stichwort, Status) und Diagrammen.
 ///
@@ -39,15 +45,51 @@ class _StatsScreenState extends State<StatsScreen> {
   AlarmFilter _filter = const AlarmFilter();
   YearMonth? _drillDownMonth;
 
+  /// Status, die als Zusage zählen; `null`, solange nichts festgelegt ist.
+  Set<int>? _attendingStatusIds;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final ids = await const ParticipationStore().read();
+    final catalog = await const KeywordCatalogStore().read();
+    if (!mounted) return;
+    setState(() {
+      _attendingStatusIds = ids;
+      _filter = _filter.copyWith(catalog: catalog);
+    });
+  }
+
   static const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-  List<int> get _statusIds => widget.statusCatalog.orderedIds(widget.alarms.map((a) => a.myStatusId));
+  /// Einsätze der gewählten Einheit (ohne Auswahl: alle).
+  List<Alarm> get _unitAlarms => AlarmFilter(unit: _filter.unit).apply(widget.alarms, widget.now ?? DateTime.now());
+
+  List<int> get _statusIds {
+    final inData = _unitAlarms.map((a) => a.myStatusId).toSet();
+    final ids = widget.statusCatalog.orderedIds(inData);
+    final unit = _filter.unit;
+    if (unit == null) return ids;
+    // Status anderer Einheiten ausblenden, wenn eine Einheit gewählt ist
+    return ids
+        .where((id) => id == Alarm.noResponseStatusId || inData.contains(id) || widget.statusCatalog[id]?.unit == unit)
+        .toList();
+  }
+
+  static String _unitLabel(String unit) => unit.isEmpty ? 'Ohne Zuordnung' : unit;
 
   @override
   Widget build(BuildContext context) {
     final now = widget.now ?? DateTime.now();
     final filtered = _filter.apply(widget.alarms, now);
-    final stats = AlarmStatistics(filtered);
+    final stats = AlarmStatistics(filtered, keywords: _filter.catalog);
+    // Kennzahlen und Jahresvergleich haben ihren eigenen Zeitraum, folgen aber
+    // dem Einheiten-, Stichwort- und Status-Filter.
+    final anyTime = _filter.copyWith(timeframe: Timeframe.all).apply(widget.alarms, now);
 
     return Scaffold(
       appBar: AppBar(
@@ -62,6 +104,7 @@ class _StatsScreenState extends State<StatsScreen> {
           children: [
             _buildFilterCard(filtered.length),
             if (widget.syncedSince != null) _buildCoverageHint(widget.syncedSince!),
+            if (anyTime.isNotEmpty) ..._buildYearOverview(anyTime, now),
             if (filtered.isEmpty)
               const Center(
                 child: Padding(
@@ -73,8 +116,9 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
               )
             else ...[
+              _buildParticipation(now),
               _section('Status-Verteilung', 200, _buildStatusPie(stats)),
-              _section('Einsätze nach Stichwort (FEU / TH / BMA)', 200, _buildKeywordPie(stats)),
+              _section('Einsätze nach Stichwort', 200, _buildKeywordPie(stats)),
               _section(
                 'Einsätze nach Wochentagen',
                 220,
@@ -95,12 +139,39 @@ class _StatsScreenState extends State<StatsScreen> {
                   tooltip: (i, v) => '$i–${i + 1} Uhr\n$v Einsätze',
                 ),
               ),
+              const Text(
+                'Einsätze nach Wochentag und Uhrzeit',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              WeekHeatmap(stats: stats),
+              const SizedBox(height: 24),
               _buildMonthSection(stats),
             ],
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _buildYearOverview(List<Alarm> alarms, DateTime now) {
+    final dates = _unitAlarms.map((a) => a.date);
+    final yearStats = YearStatistics(
+      alarms,
+      now: now,
+      dataStart: dates.isEmpty ? null : dates.reduce((a, b) => a.isBefore(b) ? a : b),
+    );
+    return [
+      KeyFigures(stats: yearStats),
+      if (_filter.timeframe != Timeframe.all)
+        const Text(
+          'Kennzahlen und Jahresvergleich sind unabhängig vom gewählten Zeitraum.',
+          style: TextStyle(fontSize: 12, color: Colors.grey),
+        ),
+      const SizedBox(height: 16),
+      YearComparison(stats: yearStats),
+      const SizedBox(height: 24),
+    ];
   }
 
   Widget _section(String title, double height, Widget child) {
@@ -134,6 +205,104 @@ class _StatsScreenState extends State<StatsScreen> {
         ],
       ),
     );
+  }
+
+  /// Eigene Beteiligung. Der Status-Filter bleibt hier außen vor: Er würde
+  /// Zusagen oder Absagen aus der Grundmenge entfernen und die Quote verfälschen.
+  Widget _buildParticipation(DateTime now) {
+    final alarms = _filter.copyWith(excludedStatusIds: {}).apply(widget.alarms, now);
+    final attending = _attendingStatusIds;
+    final hasSelection = attending != null && attending.isNotEmpty;
+    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+    final List<Widget> content;
+    if (!hasSelection) {
+      content = [
+        const Text('Lege fest, welche Status als Zusage zählen. Dann zeigt die App, wie oft du dabei warst.'),
+      ];
+    } else {
+      final overall = Participation.of(alarms, attending);
+      final byMonth = Participation.byMonth(alarms, attending, last: 12);
+      final months = byMonth.keys.toList();
+      final values = byMonth.values.toList();
+      content = [
+        Text('${overall.percent} %', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+        Text('Zugesagt bei ${overall.attended} von ${overall.total} Einsätzen'),
+        if (_filter.excludedStatusIds.isNotEmpty) Text('Der Status-Filter wirkt hier nicht.', style: muted),
+        const SizedBox(height: 12),
+        Text('Zusagen je Monat in Prozent', style: muted),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 180,
+          child: CountBarChart(
+            values: [for (final p in values) p.percent],
+            color: Colors.teal,
+            maxY: 100,
+            barWidth: 12,
+            bottomLabel: (i) => months.length <= 7 || (months.length - 1 - i).isEven ? months[i].shortLabel : null,
+            tooltip: (i, v) => '${months[i].shortLabel}: $v %\n${values[i].attended} von ${values[i].total}',
+          ),
+        ),
+      ];
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Eigene Beteiligung', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+              TextButton(onPressed: _editAttendingStatus, child: const Text('Status festlegen')),
+            ],
+          ),
+          ...content,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editAttendingStatus() async {
+    final ids = _statusIds.where((id) => id != Alarm.noResponseStatusId).toList();
+    final selected = {...?_attendingStatusIds};
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Was zählt als Zusage?'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ids.isEmpty
+                ? const Text('Es sind noch keine Status bekannt. Rufe zuerst deine Einsätze ab.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final id in ids)
+                        CheckboxListTile(
+                          key: ValueKey('attending-$id'),
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(widget.statusCatalog.labelFor(id)),
+                          value: selected.contains(id),
+                          onChanged: (checked) =>
+                              setDialogState(() => checked == true ? selected.add(id) : selected.remove(id)),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Speichern')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    await const ParticipationStore().write(selected);
+    if (mounted) setState(() => _attendingStatusIds = selected);
   }
 
   Widget _buildStatusPie(AlarmStatistics stats) {
@@ -207,7 +376,8 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Widget _buildFilterCard(int count) {
-    final keywords = AlarmFilter.availableKeywords(widget.alarms);
+    final units = AlarmFilter.availableUnits(widget.alarms);
+    final keywords = AlarmFilter.availableKeywords(_unitAlarms, _filter.catalog);
     final selectedKeyword = keywords.contains(_filter.keyword) ? _filter.keyword : const KeywordSelection.all();
     final statusIds = _statusIds;
     final catalog = widget.statusCatalog;
@@ -230,6 +400,25 @@ class _StatsScreenState extends State<StatsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Divider(),
+                if (units.isNotEmpty) ...[
+                  DropdownButtonFormField<String?>(
+                    initialValue: _filter.unit,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Einheit',
+                      prefixIcon: Icon(Icons.groups, size: 20),
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('Alle Einheiten')),
+                      for (final u in units)
+                        DropdownMenuItem(value: u, child: Text(_unitLabel(u), overflow: TextOverflow.ellipsis)),
+                    ],
+                    // Stichworte und Status sind je Einheit verschieden, daher zurücksetzen
+                    onChanged: (u) => setState(
+                        () => _filter = AlarmFilter(timeframe: _filter.timeframe, unit: u, catalog: _filter.catalog)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 DropdownButtonFormField<Timeframe>(
                   initialValue: _filter.timeframe,
                   decoration: const InputDecoration(
@@ -245,6 +434,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<KeywordSelection>(
+                  key: ValueKey('keyword-${_filter.unit}'),
                   initialValue: selectedKeyword,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -336,6 +526,7 @@ class _StatsScreenState extends State<StatsScreen> {
 
   String _filterSummary(int totalStatuses) {
     final parts = <String>[
+      if (_filter.unit != null) 'Einheit: ${_unitLabel(_filter.unit!)}',
       if (_filter.timeframe != Timeframe.all) 'Zeit: ${_filter.timeframe.shortLabel}',
       if (!_filter.keyword.isAll) 'Stichwort: ${_filter.keyword.label}',
       if (_drillDownMonth != null) 'Monat: ${_drillDownMonth!.shortLabel}',

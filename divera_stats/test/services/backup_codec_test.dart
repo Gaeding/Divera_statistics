@@ -6,6 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../test_helpers.dart';
 
 void main() {
+  test('Einheit übersteht Export und Import', () {
+    final decoded = BackupCodec.decode(BackupCodec.encode([alarm(id: 1, unit: 'THW'), alarm(id: 2)]));
+    expect(decoded.map((a) => a.unit), ['THW', '']);
+  });
+
   final date = DateTime(2026, 5, 17, 14, 30);
 
   test('Export enthält weder Adresse noch Einsatztext', () {

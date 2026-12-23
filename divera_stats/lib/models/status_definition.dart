@@ -12,11 +12,15 @@ class StatusDefinition {
   final String colorHex;
   final int sorting;
 
+  /// Name der Einheit, zu der der Status gehört. Leer, wenn unbekannt.
+  final String unit;
+
   const StatusDefinition({
     required this.id,
     required this.name,
     this.colorHex = '',
     this.sorting = 0,
+    this.unit = '',
   });
 
   Map<String, dynamic> toMap() => {
@@ -24,6 +28,7 @@ class StatusDefinition {
         'name': name,
         'colorHex': colorHex,
         'sorting': sorting,
+        'unit': unit,
       };
 
   factory StatusDefinition.fromMap(Map<String, dynamic> map) {
@@ -32,6 +37,7 @@ class StatusDefinition {
       name: (map['name'] as String?) ?? '',
       colorHex: (map['colorHex'] as String?) ?? '',
       sorting: (map['sorting'] as int?) ?? 0,
+      unit: (map['unit'] as String?) ?? '',
     );
   }
 
@@ -41,10 +47,11 @@ class StatusDefinition {
       other.id == id &&
       other.name == name &&
       other.colorHex == colorHex &&
-      other.sorting == sorting;
+      other.sorting == sorting &&
+      other.unit == unit;
 
   @override
-  int get hashCode => Object.hash(id, name, colorHex, sorting);
+  int get hashCode => Object.hash(id, name, colorHex, sorting, unit);
 
   @override
   String toString() => 'StatusDefinition($id, $name)';

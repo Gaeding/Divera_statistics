@@ -16,6 +16,10 @@ class Alarm {
   /// Eigene Rückmeldung/Status-ID aus DIVERA (`ucr_self_status_id`).
   final int myStatusId;
 
+  /// Name der DIVERA-Einheit, aus der der Alarm stammt. Leer, wenn unbekannt
+  /// (z. B. Einsätze aus älteren App-Versionen oder Backups).
+  final String unit;
+
   const Alarm({
     required this.id,
     required this.title,
@@ -23,6 +27,7 @@ class Alarm {
     required this.date,
     required this.address,
     required this.myStatusId,
+    this.unit = '',
   });
 
   /// Erstellt einen Alarm aus einem Eintrag der DIVERA API (`data.alarm.items`).
@@ -54,6 +59,7 @@ class Alarm {
       'date': date.millisecondsSinceEpoch,
       'address': address,
       'myStatusId': myStatusId,
+      'unit': unit,
     };
   }
 
@@ -66,10 +72,11 @@ class Alarm {
       date: DateTime.fromMillisecondsSinceEpoch(map['date'] as int),
       address: (map['address'] as String?) ?? '',
       myStatusId: (map['myStatusId'] as int?) ?? noResponseStatusId,
+      unit: (map['unit'] as String?) ?? '',
     );
   }
 
-  Alarm copyWith({String? text, String? address}) {
+  Alarm copyWith({String? text, String? address, String? unit}) {
     return Alarm(
       id: id,
       title: title,
@@ -77,6 +84,7 @@ class Alarm {
       date: date,
       address: address ?? this.address,
       myStatusId: myStatusId,
+      unit: unit ?? this.unit,
     );
   }
 
@@ -88,10 +96,11 @@ class Alarm {
       other.text == text &&
       other.date == date &&
       other.address == address &&
-      other.myStatusId == myStatusId;
+      other.myStatusId == myStatusId &&
+      other.unit == unit;
 
   @override
-  int get hashCode => Object.hash(id, title, text, date, address, myStatusId);
+  int get hashCode => Object.hash(id, title, text, date, address, myStatusId, unit);
 
   @override
   String toString() => 'Alarm($id, $title, $date, status: $myStatusId)';

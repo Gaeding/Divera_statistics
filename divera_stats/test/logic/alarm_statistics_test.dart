@@ -38,6 +38,17 @@ void main() {
     expect(hours.reduce((a, b) => a + b), 4);
   });
 
+  test('countByWeekdayAndTime: Zeilen Mo bis So, Spalten in Zwei-Stunden-Blöcken', () {
+    final grid = stats.countByWeekdayAndTime();
+    expect(grid, hasLength(7));
+    expect(grid.first, hasLength(12));
+    expect(grid[0][11], 1); // Montag 23:15
+    expect(grid[5][1], 1); // Samstag 02:00
+    expect(grid[5][11], 1); // Samstag 23:59
+    expect(grid[5][0], 1); // Samstag 00:00
+    expect(grid.expand((r) => r).reduce((a, b) => a + b), 4);
+  });
+
   test('countByMonth ist über den Jahreswechsel chronologisch sortiert', () {
     // Früher wurde nach „MM/yy“ als Text sortiert: 01/26 stand vor 12/25.
     final months = stats.countByMonth();
