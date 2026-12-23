@@ -6,6 +6,10 @@
 * **Status-Rückmeldungen kommen aus DIVERA:** Namen und Farben der eigenen Status („3 Min“, „8 Min“, …) werden aus der API gelesen statt fest im Code zu stehen. Bisher funktionierte die Anzeige nur für eine einzige Einheit; bei allen anderen fielen Einsätze sogar komplett aus der Statistik.
 * Einsätze mit unbekannter Status-ID werden als „Status <ID>“ angezeigt und mitgezählt.
 
+### Einrichtungsanleitung
+* Beim ersten Öffnen erscheint eine Schritt-für-Schritt-Anleitung (Accesskey finden, eintragen, Hintergrund-Abruf erlauben). Sie ist jederzeit in den Einstellungen abrufbar.
+* Sonderfall mehrere Einheiten (z. B. Feuerwehr und THW): Die Anleitung erklärt, wie man in DIVERA die Stammeinheit wechselt.
+
 ### Datenschutz & Sicherheit
 * Der Accesskey liegt jetzt im sicheren Speicher des Betriebssystems (Android Keystore / iOS Keychain). Ein vorhandener Key wird beim ersten Start automatisch übernommen.
 * Der Backup-Export enthält nur noch Stichwort, Zeitpunkt und eigenen Status. **Einsatztexte werden nicht mehr exportiert**, weil sie oft Adressen, Namen oder Patienteninformationen enthalten.

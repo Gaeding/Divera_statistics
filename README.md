@@ -31,8 +31,11 @@ DIVERA liefert über die Schnittstelle nur **nicht archivierte** Alarmierungen. 
 2. Um deine Einsatzdaten abzurufen, benötigst du deinen persönlichen **DIVERA 24/7 Accesskey**.
 3. **Wo finde ich den Key?**
 * Logge dich im Browser bei DIVERA 24/7 ein.
-* Gehe auf `Einstellungen` ➔ `Setup` (oder Profil-Einstellungen).
+* Gehe auf `Einstellungen` ➔ `Debug` (je nach Ansicht auch `Setup`).
 * Kopiere den `API-Accesskey` und füge ihn in der Divera Stats App unter "Einstellungen" ein.
+4. **Mehrere Einheiten (z. B. Feuerwehr und THW)?** Fehlen Einsätze oder stammen sie von der falschen Einheit, stelle in DIVERA die gewünschte Einheit als Stammeinheit ein: `Einstellungen` ➔ `Mitgliedschaften` ➔ `Stammeinheit wechseln`. Danach in der App aktualisieren.
+
+Dieselbe Anleitung erscheint beim ersten Öffnen der App und ist jederzeit unter "Einstellungen" ➔ "Einrichtungsanleitung" abrufbar.
 
 
 

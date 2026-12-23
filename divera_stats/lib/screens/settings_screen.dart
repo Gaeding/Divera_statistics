@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../helpers/api_key_guide_helper.dart';
 import '../logic/timeframe.dart';
 import '../main.dart'; // Zugriff auf den globalen themeNotifier
 import '../services/api_key_store.dart';
 import '../services/backup_codec.dart';
 import '../services/backup_helper.dart';
 import '../services/sync_service.dart';
+import 'setup_guide_screen.dart';
 
 /// Einstellungsbildschirm der App.
 /// Erlaubt die direkte Verwaltung von API-Key (mit eigenem Speicher-Button),
@@ -176,6 +176,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // --- Einrichtungsanleitung, jederzeit abrufbar ---
+            Card(
+              margin: const EdgeInsets.only(bottom: 20),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.menu_book, color: Colors.redAccent),
+                title: const Text('Einrichtungsanleitung'),
+                subtitle: const Text('Accesskey finden, mehrere Einheiten, Hintergrund-Abruf'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => SetupGuideScreen.open(context),
+              ),
+            ),
+
             // --- Sektion: API-Konfiguration & Key-Buttons direkt darunter ---
             const Text(
               'API-Konfiguration',
@@ -197,7 +210,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.help_outline, color: Colors.redAccent),
                   tooltip: 'Wo finde ich meinen API-Key?',
-                  onPressed: () => ApiKeyGuideHelper.showGuideDialog(context),
+                  onPressed: () => SetupGuideScreen.open(context),
                 ),
               ),
             ),
@@ -269,6 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
             DropdownButtonFormField<Timeframe>(
               initialValue: _selectedTimeframe,
+              isExpanded: true,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.calendar_view_week),
