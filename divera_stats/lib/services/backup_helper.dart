@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -22,7 +23,11 @@ class BackupHelper {
   ///
   /// Liefert `false`, wenn der Teilen-Dialog abgebrochen wurde. Nur ein
   /// tatsächlich geteiltes Backup zählt für die Erinnerung.
-  static Future<bool> export() async {
+  ///
+  /// [context] liefert den Ankerpunkt des Dialogs. Ohne ihn schlägt das Teilen
+  /// auf dem iPad fehl.
+  static Future<bool> export(BuildContext context) async {
+    final origin = shareOrigin(MediaQuery.sizeOf(context));
     final alarms = await DatabaseHelper.instance.getAllAlarms();
     final statuses = await DatabaseHelper.instance.getStatuses();
     final directory = await getTemporaryDirectory();
@@ -32,11 +37,15 @@ class BackupHelper {
     final result = await Share.shareXFiles(
       [XFile(file.path)],
       text: 'Divera Stats Backup (ohne Adressen und Einsatztexte)',
+      sharePositionOrigin: origin,
     );
     if (result.status == ShareResultStatus.dismissed) return false;
     await (await BackupReminder.load()).recordBackup(DateTime.now());
     return true;
   }
+
+  /// Punkt in der Bildschirmmitte. iOS verlangt eine nicht leere Fläche.
+  static Rect shareOrigin(Size screen) => Rect.fromCenter(center: screen.center(Offset.zero), width: 1, height: 1);
 
   /// Liest eine Backup-Datei ein. Gibt `null` zurück, wenn keine Datei gewählt wurde.
   /// Vorhandene lokale Einsätze werden nicht überschrieben.

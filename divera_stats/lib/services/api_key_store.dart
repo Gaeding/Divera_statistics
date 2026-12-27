@@ -9,9 +9,16 @@ class ApiKeyStore {
   /// Alter Schlüssel in SharedPreferences (bis v1.1.0).
   static const String legacyPrefsKey = 'divera_access_key';
 
+  /// Standard wäre `unlocked`: Dann könnte der Hintergrund-Sync den Key bei
+  /// gesperrtem iPhone nicht lesen. So ist er ab dem ersten Entsperren nach
+  /// einem Neustart lesbar und wandert nicht auf andere Geräte.
+  static const IOSOptions iosOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
   final FlutterSecureStorage _storage;
 
-  const ApiKeyStore([this._storage = const FlutterSecureStorage()]);
+  const ApiKeyStore([this._storage = const FlutterSecureStorage(iOptions: iosOptions)]);
 
   /// Liest den Key. Ein noch in SharedPreferences liegender Key wird dabei
   /// einmalig in den sicheren Speicher verschoben und dort gelöscht.

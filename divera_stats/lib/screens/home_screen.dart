@@ -99,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _createBackup() async {
     String message;
     try {
-      final shared = await BackupHelper.export();
+      final shared = await BackupHelper.export(context);
       message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
       if (shared && mounted) setState(() => _backupDue = false);
     } catch (e) {

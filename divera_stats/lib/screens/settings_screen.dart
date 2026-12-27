@@ -350,7 +350,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () async {
                       String message;
                       try {
-                        final shared = await BackupHelper.export();
+                        final shared = await BackupHelper.export(context);
                         message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
                         final reminder = await BackupReminder.load();
                         if (mounted) setState(() => _lastBackup = reminder.lastBackup);
@@ -495,9 +495,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Die App ruft automatisch alle 3 Stunden neue Einsatzdaten ab.',
-              style: TextStyle(color: Colors.grey),
+            Text(
+              Platform.isIOS
+                  ? 'Die App ruft im Hintergrund neue Einsatzdaten ab, frühestens alle 3 Stunden. Den genauen '
+                      'Zeitpunkt bestimmt iOS. Öffne die App regelmäßig, damit keine Einsätze fehlen.'
+                  : 'Die App ruft automatisch alle 3 Stunden neue Einsatzdaten ab.',
+              style: const TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 16),
 

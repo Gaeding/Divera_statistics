@@ -90,6 +90,16 @@ storeFile=/absoluter/pfad/divera-stats-release.jks
 
 **Achtung:** Eine mit neuem Key signierte APK lässt sich nicht über eine mit dem Debug-Key signierte Version installieren. Beim ersten Wechsel vorher ein Backup exportieren, alte App deinstallieren, neue installieren, Backup importieren.
 
+## iOS-Testbau
+
+Der Workflow `iOS-Testbau` baut die App auf einem Mac von GitHub ohne Signatur und startet sie im iPhone-Simulator. Lokal geht es nur auf einem Mac mit Xcode und CocoaPods:
+
+```bash
+flutter build ios --release --no-codesign
+```
+
+Für die Installation auf einem iPhone muss die App mit einem Apple-Konto signiert werden. TestFlight und App Store sind noch nicht eingerichtet.
+
 ## Projektstruktur
 
 ```

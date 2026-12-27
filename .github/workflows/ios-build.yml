@@ -1,0 +1,100 @@
+name: iOS-Testbau
+
+# Baut die iPhone-App ohne Apple-Konto und ohne Signatur. Das Ergebnis lässt
+# sich nicht direkt auf einem iPhone installieren, zeigt aber, ob die App für
+# iOS baut und im Simulator startet.
+
+on:
+  push:
+    branches: [main]
+    paths: ['divera_stats/**', '.github/workflows/ios-build.yml']
+  pull_request:
+    paths: ['divera_stats/**', '.github/workflows/ios-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: divera_stats
+
+jobs:
+  build-device:
+    name: Release-Build (unsigniert)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.10
+          cache: true
+
+      - name: Abhängigkeiten installieren
+        run: flutter pub get
+
+      - name: iOS-Release bauen
+        run: flutter build ios --release --no-codesign
+
+      - name: Unsignierte IPA packen
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -qry divera-stats-unsigniert.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: divera-stats-ios-unsigniert
+          path: divera_stats/build/ipa/divera-stats-unsigniert.ipa
+          retention-days: 30
+
+  simulator-start:
+    name: Start im iPhone-Simulator
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.10
+          cache: true
+
+      - name: Abhängigkeiten installieren
+        run: flutter pub get
+
+      - name: Simulator-Build
+        run: flutter build ios --simulator --debug
+
+      - name: App im Simulator starten
+        run: |
+          APP_ID=de.gaeding.diverastats
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          PID=$(xcrun simctl launch "$UDID" "$APP_ID" | awk '{print $2}')
+          echo "Gestartet mit PID $PID"
+          sleep 45
+          xcrun simctl io "$UDID" screenshot build/simulator-start.png
+          # Simulator-Apps laufen als normale Prozesse auf dem Mac.
+          if ! ps -p "$PID" > /dev/null; then
+            echo "::error::Die App ist nach dem Start abgestürzt."
+            find ~/Library/Logs/DiagnosticReports -name 'Runner*' -exec head -c 6000 {} \;
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-screenshot
+          path: divera_stats/build/simulator-start.png
+          if-no-files-found: ignore
+          retention-days: 30

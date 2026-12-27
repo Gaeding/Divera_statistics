@@ -92,6 +92,18 @@ class SetupGuideScreen extends StatelessWidget {
                     '„Unbeschränkt“.',
               ],
             ),
+          if (Platform.isIOS)
+            const _GuideStep(
+              number: '4',
+              title: 'Abruf im Hintergrund erlauben',
+              lines: [
+                'Lass in den iPhone-Einstellungen unter Allgemein › Hintergrundaktualisierung den Schalter für '
+                    'Divera Stats an.',
+                'iOS entscheidet selbst, wann die App neue Einsätze abruft. Wischst du sie in der App-Übersicht '
+                    'nach oben weg, stoppt der Abruf, bis du sie wieder öffnest.',
+                'Öffne die App deshalb regelmäßig, damit keine Einsätze fehlen.',
+              ],
+            ),
           const _GuideStep(
             icon: Icons.groups,
             title: 'Sonderfall: Du bist in mehreren Einheiten',

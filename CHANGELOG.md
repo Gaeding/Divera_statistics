@@ -1,5 +1,13 @@
 # Changelog
 
+## Unveröffentlicht
+
+### Vorbereitung für iPhone und iPad
+* Die App lässt sich für iOS ab Version 14 bauen. GitHub Actions prüft das bei jeder Änderung (ohne Signatur, noch keine Veröffentlichung).
+* Der Hintergrund-Abruf kann den Accesskey jetzt auch bei gesperrtem iPhone lesen.
+* Der Backup-Export übergibt dem Teilen-Dialog eine Position, die iPads verlangen.
+* Einstellungen und Einrichtungsanleitung erklären auf dem iPhone, wie der Hintergrund-Abruf dort funktioniert.
+
 ## v1.2.1
 
 ### Fehlerbehebungen
