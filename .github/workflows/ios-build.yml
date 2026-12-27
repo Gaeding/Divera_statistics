@@ -23,11 +23,11 @@ defaults:
   run:
     working-directory: divera_stats
 
+# Beide Jobs laufen auf Intel statt ARM: Bei den ARM-Macs (macos-26) hatte
+# GitHub mehrfach 15 Minuten lang keinen freien Rechner und brach die Jobs ab.
 jobs:
   build-device:
     name: Release-Build (unsigniert)
-    # Intel statt ARM: Bei den ARM-Macs (macos-26) hatte GitHub zweimal
-    # 15 Minuten lang keinen freien Rechner und brach den Job ab.
     runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
@@ -59,7 +59,7 @@ jobs:
 
   simulator-start:
     name: Start im iPhone-Simulator
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
