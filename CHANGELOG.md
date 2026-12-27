@@ -1,6 +1,12 @@
 # Changelog
 
-## v1.2.0 (Build 113)
+## v1.2.1
+
+### Fehlerbehebungen
+* **Statusnamen nach Import:** Backups enthalten jetzt auch Namen und Farben der Status. Einsätze aus App-Versionen bis 1.1.0 behalten ihre bisherigen Statusnamen, auch bevor der erste Abruf gelungen ist.
+* Die Einstellungen zeigen wieder „Build 112“.
+
+## v1.2.0
 
 ### Funktioniert jetzt für alle Einheiten
 * **Status-Rückmeldungen kommen aus DIVERA:** Namen und Farben der eigenen Status („3 Min“, „8 Min“, …) werden aus der API gelesen statt fest im Code zu stehen. Bisher funktionierte die Anzeige nur für eine einzige Einheit; bei allen anderen fielen Einsätze sogar komplett aus der Statistik.
@@ -28,7 +34,6 @@
 * Fehlermeldungen enthalten nie den Accesskey.
 
 ### Fehlerbehebungen
-* **Statusnamen nach Import:** Backups enthalten jetzt auch Namen und Farben der Status. Einsätze aus App-Versionen bis 1.1.0 behalten ihre bisherigen Statusnamen, auch bevor der erste Abruf gelungen ist.
 * **Backup-Import:** Datumswerte wurden beim Import um den Faktor 1000 falsch gelesen (Einsätze im Jahr ~58000). Bereits betroffene Datensätze werden beim Update automatisch repariert.
 * Backup-Import überschreibt keine lokalen Einsätze mehr (vorher gingen Adressen und Texte verloren).
 * Stichwort-Filter und Stichwort-Diagramm zählen jetzt identisch. „TH“ wird nur noch als eigenes Wort erkannt („MITHILFE“ ist kein TH-Einsatz).

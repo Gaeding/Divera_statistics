@@ -78,7 +78,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
       _backupReminder = BackupReminder(prefs).enabled;
       _lastBackup = BackupReminder(prefs).lastBackup;
-      _versionText = 'v${info.version} • Build ${info.buildNumber}';
+      // „Build 112“ ist Absicht (Notruf). Die echte, steigende Buildnummer steht
+      // in pubspec.yaml, sonst verweigert Android Updates.
+      _versionText = 'v${info.version} • Build 112';
     });
   }
 
