@@ -1,12 +1,16 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../logic/timeframe.dart';
 import '../models/alarm_model.dart';
+import '../models/status_definition.dart';
+import '../services/api_key_store.dart';
 import '../services/database_helper.dart';
-import '../services/divera_service.dart';
+import '../services/sync_log.dart';
+import '../services/sync_service.dart';
+import '../ui/colors.dart';
 import 'debug_db_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
@@ -26,11 +30,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   // Lokaler State für Alarme, Ladeanzeige und Benutzereinstellungen
   List<Alarm> _allAlarms = [];
+  StatusCatalog _statusCatalog = const StatusCatalog.empty();
+  DateTime? _syncedSince;
   bool _isLoading = false;
-  String _savedApiKey = '';
+  bool _hasApiKey = false;
   bool _isDebugMode = false;
-  String _timeframe = 'week'; // Standard-Zeitfenster: Letzte Woche
-  
+  Timeframe _timeframe = Timeframe.week;
+  final SyncService _syncService = SyncService();
+
   // Zähler für das Easter-Egg (3-maliges Tippen auf den Titel öffnet das Minispiel)
   int _titleTapCount = 0;
 
@@ -42,69 +49,52 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Lädt die gespeicherten Einsätze aus SQLite sowie Schlüssel & Zeitfilter aus SharedPreferences.
   Future<void> _loadLocalAlarmsAndSync() async {
-    final alarms = await DatabaseHelper.instance.getAllAlarms();
+    await _reloadLocalData();
+    final key = await const ApiKeyStore().read();
     final prefs = await SharedPreferences.getInstance();
-    final key = prefs.getString('divera_access_key') ?? '';
-    final timeframe = prefs.getString('home_timeframe') ?? 'week';
+    if (!mounted) return;
 
     setState(() {
-      _allAlarms = alarms;
-      _savedApiKey = key;
-      _timeframe = timeframe;
+      _hasApiKey = key.isNotEmpty;
+      _timeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
     });
 
-    // Wenn kein Key hinterlegt ist, beim ersten Start direkt die Anleitung anzeigen oder sonst die Synchronisation starten
-    if (_savedApiKey.isEmpty) {
+    // Ohne Key beim Start die Anleitung zeigen, sonst synchronisieren
+    if (!_hasApiKey) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ApiKeyGuideHelper.showGuideDialog(context);
+        if (mounted) ApiKeyGuideHelper.showGuideDialog(context);
       });
     } else {
-      _syncWithDivera();
+      await _syncWithDivera();
     }
+  }
+
+  /// Lädt Alarme, Status-Definitionen und Sync-Beginn aus dem lokalen Speicher.
+  Future<void> _reloadLocalData() async {
+    final alarms = await DatabaseHelper.instance.getAllAlarms();
+    final statuses = await DatabaseHelper.instance.getStatuses();
+    final prefs = await SharedPreferences.getInstance();
+    final since = DateTime.tryParse(prefs.getString(SyncService.prefFirstSyncTime) ?? '');
+    if (!mounted) return;
+    setState(() {
+      _allAlarms = alarms;
+      _statusCatalog = StatusCatalog(statuses);
+      _syncedSince = since;
+    });
   }
 
   /// Getter: Filtert die gesamte Alarmliste dynamisch basierend auf dem eingestellten Zeitraum (`_timeframe`).
   List<Alarm> get _filteredAlarms {
     final now = DateTime.now();
-
-    return _allAlarms.where((alarm) {
-      switch (_timeframe) {
-        case '24h':
-          return alarm.date.isAfter(now.subtract(const Duration(hours: 24)));
-        case 'week':
-          return alarm.date.isAfter(now.subtract(const Duration(days: 7)));
-        case 'month':
-          return alarm.date.isAfter(now.subtract(const Duration(days: 30)));
-        case 'year':
-          return alarm.date.isAfter(now.subtract(const Duration(days: 365)));
-        case 'all':
-        default:
-          return true; // Zeigt alle lokal gespeicherten Einsätze an
-      }
-    }).toList();
+    return _allAlarms.where((alarm) => _timeframe.contains(alarm.date, now)).toList();
   }
 
-  /// Getter: Liefert den menschenlesbaren Text für den Info-Balken oben im UI.
-  String get _timeframeLabel {
-    switch (_timeframe) {
-      case '24h':
-        return 'Letzte 24h';
-      case 'week':
-        return 'Letzte Woche';
-      case 'month':
-        return 'Letzter Monat';
-      case 'year':
-        return 'Letztes Jahr';
-      case 'all':
-      default:
-        return 'Alle';
-    }
-  }
+  String get _timeframeLabel => _timeframe.shortLabel;
 
   /// Manuelle/Programmatische Synchronisation mit der DIVERA 24/7 API.
   Future<void> _syncWithDivera() async {
     // Abbruch, falls kein API-Key konfiguriert wurde
-    if (_savedApiKey.isEmpty) {
+    if (!_hasApiKey) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Kein Accesskey hinterlegt. Bitte öffne die Einstellungen.'),
@@ -118,21 +108,17 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     try {
-      // API-Anfrage durchführen & neue Daten in SQLite erfassen/aktualisieren
-      final diveraService = DiveraService(accessKey: _savedApiKey);
-      final newAlarms = await diveraService.fetchAlarms(source: 'Vordergrund (App-Start/Manuell)');
+      // API-Anfrage durchführen & neue Daten in SQLite erfassen/aktualisieren.
+      // Rohdaten werden nur im Debug-Modus gespeichert.
+      final result = await _syncService.sync(
+        source: 'Vordergrund (App-Start/Manuell)',
+        saveRawResponse: _isDebugMode,
+      );
+      await _reloadLocalData();
 
-      await DatabaseHelper.instance.insertAlarms(newAlarms);
-
-      // Aktualisierte Liste aus der lokalen Datenbank ziehen
-      final updatedAlarms = await DatabaseHelper.instance.getAllAlarms();
-      setState(() {
-        _allAlarms = updatedAlarms;
-      });
-
-      if (mounted) {
+      if (mounted && result != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${newAlarms.length} Alarme aktualisiert.')),
+          SnackBar(content: Text('${result.alarms.length} Alarme aktualisiert.')),
         );
       }
     } catch (e) {
@@ -167,8 +153,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     // Falls Einstellungen geändert wurden (Rückgabewert true), Daten neu laden
+    // Key geändert → neu synchronisieren. Sonst nur lokale Daten und Zeitraum
+    // neu laden (Import oder Zeitraum-Wechsel in den Einstellungen).
     if (result == true) {
-      _loadLocalAlarmsAndSync();
+      await _loadLocalAlarmsAndSync();
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await _reloadLocalData();
+      if (mounted) {
+        setState(() => _timeframe = Timeframe.fromKey(prefs.getString('home_timeframe')));
+      }
     }
   }
 
@@ -176,13 +170,12 @@ class _HomeScreenState extends State<HomeScreen> {
   /// und zeigt sie in einem dialogbasierten Textfeld inkl. Kopierfunktion an.
   Future<void> _showRawJsonDialog() async {
     try {
-      final directory = await getApplicationDocumentsDirectory();
-      final file = File('${directory.path}/divera_raw_response.json');
+      final file = await SyncService.rawResponseFile();
 
       if (!await file.exists()) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Noch keine Rohdaten vorhanden.')),
+            const SnackBar(content: Text('Noch keine Rohdaten vorhanden. Im Debug-Modus einmal aktualisieren.')),
           );
         }
         return;
@@ -191,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final rawContent = await file.readAsString();
 
       if (mounted) {
-        showDialog(
+        await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Debug: JSON-Rohdaten'),
@@ -233,47 +226,14 @@ class _HomeScreenState extends State<HomeScreen> {
   /// und zeigt sie in einem Dialog an.
   Future<void> _showActivityLogDialog() async {
     try {
-      final directory = await getApplicationDocumentsDirectory();
-      final logFile = File('${directory.path}/app_activity.log');
-
-      if (!await logFile.exists()) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Noch keine Log-Einträge vorhanden.')),
-          );
-        }
-        return;
-      }
-
-      final lines = await logFile.readAsLines();
-      final cutoffTime = DateTime.now().subtract(const Duration(hours: 72));
-      List<String> filteredLines = [];
-
-      for (var line in lines) {
-        try {
-          if (line.startsWith('[')) {
-            final closingBracketIndex = line.indexOf(']');
-            if (closingBracketIndex != -1) {
-              final timestampStr = line.substring(1, closingBracketIndex);
-              final logTime = DateTime.parse(timestampStr);
-
-              // Nur Logs der letzten 72 Stunden behalten
-              if (logTime.isAfter(cutoffTime)) {
-                filteredLines.add(line);
-              }
-            }
-          }
-        } catch (_) {
-          // Beschädigte Zeilen überspringen
-        }
-      }
+      final filteredLines = await SyncLog().readRecent();
 
       final logContent = filteredLines.isNotEmpty
           ? filteredLines.join('\n')
           : 'Keine Aktionen in den letzten 72 Stunden aufgezeichnet.';
 
       if (mounted) {
-        showDialog(
+        await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Debug: App Aktivitäten (72h)'),
@@ -374,7 +334,11 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => StatsScreen(alarms: _allAlarms),
+                  builder: (context) => StatsScreen(
+                    alarms: _allAlarms,
+                    statusCatalog: _statusCatalog,
+                    syncedSince: _syncedSince,
+                  ),
                 ),
               );
             },
@@ -396,9 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // Oberer Info-Balken mit Angaben zum Filter und Ladeindikator
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: Theme.of(context).brightness == Brightness.dark
-                ? Colors.grey.shade900
-                : Colors.grey.shade200,
+            color: Theme.of(context).brightness == Brightness.dark ? Colors.grey.shade900 : Colors.grey.shade200,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -439,16 +401,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       itemCount: displayedAlarms.length,
                       itemBuilder: (context, index) {
                         final alarm = displayedAlarms[index];
-                        final statusInfo = alarm.myStatusInfo;
+                        final statusColor = _statusCatalog.colorFor(alarm.myStatusId);
+                        final statusLabel = _statusCatalog.labelFor(alarm.myStatusId);
 
                         return Card(
-                          margin: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 4),
+                          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                           clipBehavior: Clip.antiAlias,
                           child: ExpansionTile(
                             // Icon-Badge mit Farbe des eigenen Status
                             leading: CircleAvatar(
-                              backgroundColor: statusInfo.color,
+                              backgroundColor: statusColor,
                               child: const Icon(Icons.warning, color: Colors.white),
                             ),
                             // Alarm-Titel und kompakter Status-Chip
@@ -457,24 +419,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 Expanded(
                                   child: Text(
                                     alarm.title,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold),
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: statusInfo.color,
+                                    color: statusColor,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
-                                    statusInfo.label,
+                                    statusLabel,
                                     style: TextStyle(
-                                      color: statusInfo.color ==
-                                              Colors.yellow.shade700
-                                          ? Colors.black
-                                          : Colors.white,
+                                      color: readableTextColor(statusColor),
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -485,8 +442,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             // Ausrückedatum formatiert
                             subtitle: Text(
                               dateFormat.format(alarm.date),
-                              style: TextStyle(
-                                  color: Colors.grey.shade600, fontSize: 12),
+                              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                             ),
                             // Ausklappbare Detailansicht für Adresse (nur Debug) & Einsatztext
                             children: [
@@ -501,8 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     if (_isDebugMode && alarm.address.isNotEmpty) ...[
                                       Row(
                                         children: [
-                                          const Icon(Icons.location_on,
-                                              size: 16, color: Colors.orange),
+                                          const Icon(Icons.location_on, size: 16, color: Colors.orange),
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(

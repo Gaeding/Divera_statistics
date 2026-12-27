@@ -1,0 +1,80 @@
+import '../models/alarm_model.dart';
+import 'keyword_category.dart';
+import 'timeframe.dart';
+
+/// Auswahl im Stichwort-Filter: entweder eine Kategorie oder ein exaktes Stichwort.
+class KeywordSelection {
+  final KeywordCategory? category;
+  final String? exactTitle;
+
+  const KeywordSelection.all()
+      : category = null,
+        exactTitle = null;
+  const KeywordSelection.category(KeywordCategory this.category) : exactTitle = null;
+  const KeywordSelection.exact(String this.exactTitle) : category = null;
+
+  bool get isAll => category == null && exactTitle == null;
+
+  bool matches(Alarm alarm) {
+    if (category != null) return KeywordCategory.of(alarm.title) == category;
+    if (exactTitle != null) return alarm.title.trim() == exactTitle;
+    return true;
+  }
+
+  String get label => category?.label ?? exactTitle ?? 'Alle Stichworte';
+
+  @override
+  bool operator ==(Object other) =>
+      other is KeywordSelection && other.category == category && other.exactTitle == exactTitle;
+
+  @override
+  int get hashCode => Object.hash(category, exactTitle);
+}
+
+/// Kombinierter Filter aus Zeitraum, Stichwort und Status.
+///
+/// Der Status-Filter speichert die *ausgeschlossenen* IDs. So bleiben Einsätze
+/// mit unbekannten oder neuen Status-IDs standardmäßig sichtbar.
+class AlarmFilter {
+  final Timeframe timeframe;
+  final KeywordSelection keyword;
+  final Set<int> excludedStatusIds;
+
+  const AlarmFilter({
+    this.timeframe = Timeframe.all,
+    this.keyword = const KeywordSelection.all(),
+    this.excludedStatusIds = const {},
+  });
+
+  AlarmFilter copyWith({
+    Timeframe? timeframe,
+    KeywordSelection? keyword,
+    Set<int>? excludedStatusIds,
+  }) {
+    return AlarmFilter(
+      timeframe: timeframe ?? this.timeframe,
+      keyword: keyword ?? this.keyword,
+      excludedStatusIds: excludedStatusIds ?? this.excludedStatusIds,
+    );
+  }
+
+  bool matches(Alarm alarm, DateTime now) {
+    return timeframe.contains(alarm.date, now) &&
+        keyword.matches(alarm) &&
+        !excludedStatusIds.contains(alarm.myStatusId);
+  }
+
+  List<Alarm> apply(Iterable<Alarm> alarms, DateTime now) => alarms.where((a) => matches(a, now)).toList();
+
+  /// Verfügbare Stichwort-Auswahlen: Kategorien zuerst, dann alle vorkommenden
+  /// Stichworte alphabetisch.
+  static List<KeywordSelection> availableKeywords(Iterable<Alarm> alarms) {
+    final titles = alarms.map((a) => a.title.trim()).where((t) => t.isNotEmpty).toSet().toList()..sort();
+    return [
+      const KeywordSelection.all(),
+      for (final c in KeywordCategory.values)
+        if (c != KeywordCategory.other) KeywordSelection.category(c),
+      for (final t in titles) KeywordSelection.exact(t),
+    ];
+  }
+}

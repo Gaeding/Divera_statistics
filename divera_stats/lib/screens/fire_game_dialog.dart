@@ -15,7 +15,7 @@ class _FireGameDialogState extends State<FireGameDialog> {
   bool _isPlaying = true;
   Timer? _gameTimer;
   Timer? _fireTimer;
-  
+
   // Liste der aktiven Feuer mit relativen Positionen (0.0 bis 1.0)
   final List<FireItem> _fires = [];
   final Random _random = Random();
@@ -100,7 +100,8 @@ class _FireGameDialogState extends State<FireGameDialog> {
                   children: [
                     const Icon(Icons.local_fire_department, color: Colors.orange),
                     const SizedBox(width: 4),
-                    Text('Score: $_score', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('Score: $_score',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                   ],
                 ),
                 Text(
@@ -114,7 +115,7 @@ class _FireGameDialogState extends State<FireGameDialog> {
               ],
             ),
             const Divider(color: Colors.grey),
-            
+
             // Spielfeld für die Feuer
             Expanded(
               child: Stack(
@@ -123,7 +124,7 @@ class _FireGameDialogState extends State<FireGameDialog> {
                     const Center(
                       child: Text('Lösche die Brände!', style: TextStyle(color: Colors.white54)),
                     ),
-                  
+
                   // Rendere alle aktiven Feuer an ihrer Position
                   for (var fire in _fires)
                     Positioned(
@@ -155,9 +156,11 @@ class _FireGameDialogState extends State<FireGameDialog> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('🔥 Einsatz beendet! 🔥', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('🔥 Einsatz beendet! 🔥',
+                                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
-                            Text('Erreichte Punkte: $_score', style: const TextStyle(color: Colors.orangeAccent, fontSize: 16)),
+                            Text('Erreichte Punkte: $_score',
+                                style: const TextStyle(color: Colors.orangeAccent, fontSize: 16)),
                             const SizedBox(height: 16),
                             ElevatedButton.styleFrom(backgroundColor: Colors.redAccent).wrap(
                               ElevatedButton(
@@ -180,7 +183,7 @@ class _FireGameDialogState extends State<FireGameDialog> {
                 ],
               ),
             ),
-            
+
             // Schließen-Button
             TextButton(
               onPressed: () => Navigator.pop(context),

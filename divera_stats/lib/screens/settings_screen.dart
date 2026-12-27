@@ -2,9 +2,15 @@ import 'dart:io';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../helpers/api_key_guide_helper.dart';
+import '../logic/timeframe.dart';
 import '../main.dart'; // Zugriff auf den globalen themeNotifier
-import '../services/backup_helper.dart'; // Import für den Backup- und Datenschutz-Export
-import '../helpers/api_key_guide_helper.dart'; // NEU: Import für die API-Key Anleitung
+import '../services/api_key_store.dart';
+import '../services/backup_codec.dart';
+import '../services/backup_helper.dart';
+import '../services/sync_service.dart';
 
 /// Einstellungsbildschirm der App.
 /// Erlaubt die direkte Verwaltung von API-Key (mit eigenem Speicher-Button),
@@ -26,14 +32,17 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   // Controller für das API-Key Eingabefeld
   final TextEditingController _apiKeyController = TextEditingController();
-  
+
   // Zähler für das Easter-Egg (10-mal Tippen für den Debug-Modus)
   int _debugClickCount = 0;
   late bool _currentDebugState;
-  
+
   // Ausgewählter Zeitraum für die Hauptseite
-  String _selectedTimeframe = 'week';
-  
+  Timeframe _selectedTimeframe = Timeframe.week;
+
+  // Versionsangabe aus pubspec.yaml (statt fest im Code)
+  String _versionText = '';
+
   // Zustand für den Dark Mode Schalter
   bool _isDarkMode = false;
 
@@ -44,20 +53,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadSettings();
   }
 
+  @override
+  void dispose() {
+    _apiKeyController.dispose();
+    super.dispose();
+  }
+
   /// Lädt gespeicherte Einstellungen beim Öffnen des Screens aus den SharedPreferences.
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final key = await const ApiKeyStore().read();
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     setState(() {
-      _apiKeyController.text = prefs.getString('divera_access_key') ?? '';
-      _selectedTimeframe = prefs.getString('home_timeframe') ?? 'week';
+      _apiKeyController.text = key;
+      _selectedTimeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
       _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
+      _versionText = 'v${info.version} • Build ${info.buildNumber}';
     });
   }
 
   /// Speichert speziell den API-Key (wird über den separaten Button aufgerufen).
   Future<void> _saveApiKey() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('divera_access_key', _apiKeyController.text.trim());
+    await const ApiKeyStore().write(_apiKeyController.text);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -70,8 +88,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Löscht den API-Key aus den SharedPreferences.
   Future<void> _clearApiKey() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('divera_access_key');
+    await const ApiKeyStore().delete();
+    if (!mounted) return;
     setState(() {
       _apiKeyController.clear();
     });
@@ -120,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _debugClickCount++;
     });
 
-    int remaining = 10 - _debugClickCount;
+    final int remaining = 10 - _debugClickCount;
 
     if (remaining > 0 && remaining <= 5) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -249,25 +267,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _selectedTimeframe,
+            DropdownButtonFormField<Timeframe>(
+              initialValue: _selectedTimeframe,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.calendar_view_week),
               ),
-              items: const [
-                DropdownMenuItem(value: '24h', child: Text('Letzte 24 Stunden')),
-                DropdownMenuItem(value: 'week', child: Text('Letzte Woche (7 Tage)')),
-                DropdownMenuItem(value: 'month', child: Text('Letzter Monat (30 Tage)')),
-                DropdownMenuItem(value: 'year', child: Text('Letztes Jahr (365 Tage)')),
-                DropdownMenuItem(value: 'all', child: Text('Alle Einsätze')),
+              items: [
+                for (final t in Timeframe.values) DropdownMenuItem(value: t, child: Text(t.label)),
               ],
               onChanged: (value) async {
                 if (value != null) {
                   setState(() => _selectedTimeframe = value);
                   // Direkt beim Auswählen persistent abspeichern
                   final prefs = await SharedPreferences.getInstance();
-                  await prefs.setString('home_timeframe', value);
+                  await prefs.setString('home_timeframe', value.key);
                 }
               },
             ),
@@ -283,7 +297,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Exportiere deine Statistiken als Backup (exklusive sensibler Adressdaten) oder spiele ein Backup auf einem anderen Gerät ein.',
+              'Exportiere deine Statistiken als Backup oder spiele ein Backup auf einem anderen Gerät ein. '
+              'Das Backup enthält nur Stichwort, Zeitpunkt und deinen Status – keine Adressen und keine Einsatztexte.',
               style: TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 12),
@@ -292,15 +307,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: () async {
-                      bool success = await BackupHelper.exportDataWithoutAddresses();
+                      String message;
+                      try {
+                        await BackupHelper.export();
+                        message = 'Backup erstellt.';
+                      } catch (e) {
+                        message = 'Fehler beim Exportieren: $e';
+                      }
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(success
-                                ? 'Backup erfolgreich erstellt & geteilt!'
-                                : 'Fehler beim Exportieren.'),
-                          ),
-                        );
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
                       }
                     },
                     icon: const Icon(Icons.upload),
@@ -316,19 +331,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: () async {
-                      int count = await BackupHelper.importData();
+                      String message;
+                      try {
+                        final result = await BackupHelper.import();
+                        message = result == null
+                            ? 'Kein Backup ausgewählt.'
+                            : '${result.read} Einsätze gelesen, ${result.added} neu hinzugefügt.';
+                      } on BackupFormatException catch (e) {
+                        message = e.message;
+                      } catch (e) {
+                        message = 'Fehler beim Einlesen der Datei: $e';
+                      }
                       if (context.mounted) {
-                        String message;
-                        if (count > 0) {
-                          message = '$count Alarme erfolgreich importiert!';
-                        } else if (count == 0) {
-                          message = 'Kein Backup ausgewählt.';
-                        } else {
-                          message = 'Fehler beim Einlesen der Datei.';
-                        }
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(message)),
-                        );
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
                       }
                     },
                     icon: const Icon(Icons.download),
@@ -353,13 +368,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               builder: (context, snapshot) {
                 if (!snapshot.hasData) return const SizedBox.shrink();
                 final prefs = snapshot.data!;
-                final lastSyncStr = prefs.getString('last_sync_time');
-                final lastSuccess = prefs.getBool('last_sync_success') ?? false;
+                final lastSyncStr = prefs.getString(SyncService.prefLastSyncTime);
+                final lastSuccess = prefs.getBool(SyncService.prefLastSyncSuccess) ?? false;
 
                 String formattedTime = 'Noch kein Abruf erfolgt';
                 if (lastSyncStr != null) {
                   final dt = DateTime.parse(lastSyncStr).toLocal();
-                  formattedTime = '${dt.day}.${dt.month}.${dt.year} um ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} Uhr';
+                  formattedTime =
+                      '${dt.day}.${dt.month}.${dt.year} um ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} Uhr';
                 }
 
                 return Card(
@@ -379,9 +395,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               lastSyncStr == null
                                   ? Icons.help_outline
                                   : (lastSuccess ? Icons.check_circle : Icons.error),
-                              color: lastSyncStr == null
-                                  ? Colors.grey
-                                  : (lastSuccess ? Colors.green : Colors.red),
+                              color: lastSyncStr == null ? Colors.grey : (lastSuccess ? Colors.green : Colors.red),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -483,8 +497,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SizedBox(width: 8),
                     Text(
                       'Debug-Modus ist AKTIV',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold, color: Colors.orange),
+                      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange),
                     ),
                   ],
                 ),
@@ -501,16 +514,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: const EdgeInsets.all(12.0),
                   child: Column(
                     children: [
-                      const Text(
-                        'Divera Stats v1.1.0',
-                        style: TextStyle(
-                            color: Colors.grey, fontWeight: FontWeight.bold),
+                      Text(
+                        'Divera Stats $_versionText',
+                        style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Build 112 • © Marcel Gäding',
-                        style: TextStyle(
-                            color: Colors.grey.shade600, fontSize: 12),
+                        '© Marcel Gäding',
+                        style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                       ),
                     ],
                   ),
