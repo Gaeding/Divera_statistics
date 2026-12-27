@@ -12,11 +12,15 @@ class StatusDefinition {
   final String colorHex;
   final int sorting;
 
+  /// Name der Einheit, zu der der Status gehört. Leer, wenn unbekannt.
+  final String unit;
+
   const StatusDefinition({
     required this.id,
     required this.name,
     this.colorHex = '',
     this.sorting = 0,
+    this.unit = '',
   });
 
   Map<String, dynamic> toMap() => {
@@ -24,6 +28,7 @@ class StatusDefinition {
         'name': name,
         'colorHex': colorHex,
         'sorting': sorting,
+        'unit': unit,
       };
 
   factory StatusDefinition.fromMap(Map<String, dynamic> map) {
@@ -32,6 +37,7 @@ class StatusDefinition {
       name: (map['name'] as String?) ?? '',
       colorHex: (map['colorHex'] as String?) ?? '',
       sorting: (map['sorting'] as int?) ?? 0,
+      unit: (map['unit'] as String?) ?? '',
     );
   }
 
@@ -41,10 +47,11 @@ class StatusDefinition {
       other.id == id &&
       other.name == name &&
       other.colorHex == colorHex &&
-      other.sorting == sorting;
+      other.sorting == sorting &&
+      other.unit == unit;
 
   @override
-  int get hashCode => Object.hash(id, name, colorHex, sorting);
+  int get hashCode => Object.hash(id, name, colorHex, sorting, unit);
 
   @override
   String toString() => 'StatusDefinition($id, $name)';
@@ -59,6 +66,19 @@ class StatusCatalog {
   static const String noResponseColorHex = '9E9E9E';
   static const String unknownColorHex = '607D8B';
 
+  /// Status, die bis v1.1.0 fest im Code standen.
+  ///
+  /// Nur Rückfallebene: Einsätze aus alten Versionen oder deren Backups tragen
+  /// diese IDs ohne Namen, bis der erste Abruf die Definitionen aus DIVERA
+  /// liefert. Abgerufene Definitionen haben immer Vorrang.
+  static const Map<int, StatusDefinition> _legacy = {
+    72063: StatusDefinition(id: 72063, name: '3 Min', colorHex: '4CAF50'),
+    72066: StatusDefinition(id: 72066, name: '8 Min', colorHex: 'FBC02D'),
+    72067: StatusDefinition(id: 72067, name: '>8 Min', colorHex: 'FF9800'),
+    72062: StatusDefinition(id: 72062, name: 'Nicht einsatzbereit', colorHex: 'F44336'),
+    72061: StatusDefinition(id: 72061, name: 'Außer Dienst', colorHex: 'B71C1C'),
+  };
+
   final Map<int, StatusDefinition> _byId;
 
   StatusCatalog(Iterable<StatusDefinition> definitions) : _byId = {for (final d in definitions) d.id: d};
@@ -71,13 +91,13 @@ class StatusCatalog {
 
   String labelFor(int statusId) {
     if (statusId == Alarm.noResponseStatusId) return noResponseLabel;
-    final name = _byId[statusId]?.name ?? '';
+    final name = (_byId[statusId] ?? _legacy[statusId])?.name ?? '';
     return name.isNotEmpty ? name : 'Status $statusId';
   }
 
   String colorHexFor(int statusId) {
     if (statusId == Alarm.noResponseStatusId) return noResponseColorHex;
-    final hex = _byId[statusId]?.colorHex ?? '';
+    final hex = (_byId[statusId] ?? _legacy[statusId])?.colorHex ?? '';
     return hex.isNotEmpty ? hex : unknownColorHex;
   }
 

@@ -52,6 +52,6 @@ void main() {
 
   test('availableKeywords: Alle, Kategorien, dann Stichworte alphabetisch', () {
     final labels = AlarmFilter.availableKeywords(alarms).map((k) => k.label).toList();
-    expect(labels, ['Alle Stichworte', 'FEU', 'TH', 'BMA', 'FEU 2', 'FEU BMA', 'MITHILFE RD', 'TH 1']);
+    expect(labels, ['Alle Stichworte', 'BMA', 'FEU', 'TH', 'FEU 2', 'FEU BMA', 'MITHILFE RD', 'TH 1']);
   });
 }

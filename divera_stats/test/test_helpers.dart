@@ -8,6 +8,7 @@ Alarm alarm({
   int status = 0,
   String text = '',
   String address = '',
+  String unit = '',
 }) {
   return Alarm(
     id: id,
@@ -16,5 +17,6 @@ Alarm alarm({
     date: date ?? DateTime(2026, 1, 1, 12),
     address: address,
     myStatusId: status,
+    unit: unit,
   );
 }

@@ -1,11 +1,23 @@
 import 'dart:convert';
 
+import 'package:divera_stats/models/status_definition.dart';
 import 'package:divera_stats/services/backup_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers.dart';
 
 void main() {
+  test('Status-Definitionen überstehen Export und Import, ältere Backups haben keine', () {
+    const statuses = [StatusDefinition(id: 501, name: '3 Min', colorHex: '4CAF50', sorting: 2, unit: 'FF')];
+    expect(BackupCodec.decodeStatuses(BackupCodec.encode([alarm(id: 1)], statuses: statuses)), statuses);
+    expect(BackupCodec.decodeStatuses('[{"id": 1, "date": 1700000000000}]'), isEmpty);
+  });
+
+  test('Einheit übersteht Export und Import', () {
+    final decoded = BackupCodec.decode(BackupCodec.encode([alarm(id: 1, unit: 'THW'), alarm(id: 2)]));
+    expect(decoded.map((a) => a.unit), ['THW', '']);
+  });
+
   final date = DateTime(2026, 5, 17, 14, 30);
 
   test('Export enthält weder Adresse noch Einsatztext', () {
