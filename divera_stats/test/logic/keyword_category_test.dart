@@ -13,15 +13,18 @@ void main() {
     expectCategory('B: FEU-Y', KeywordCategory.feu);
   });
 
-  test('erkennt TH-Stichworte als eigenes Wort', () {
+  test('erkennt TH-Stichworte am Wortanfang', () {
     expectCategory('TH 1', KeywordCategory.th);
     expectCategory('TH1', KeywordCategory.th);
     expectCategory('THL', KeywordCategory.th);
     expectCategory('TH-Wasser', KeywordCategory.th);
     expectCategory('th klein', KeywordCategory.th);
+    // Zusammengeschriebene Stichworte aus echten Alarmen
+    expectCategory('THGAS HAUS', KeywordCategory.th);
+    expectCategory('THPDRZS', KeywordCategory.th);
   });
 
-  test('TH als Teil eines Wortes zählt nicht (früherer Fehler)', () {
+  test('TH mitten im Wort zählt nicht (früherer Fehler)', () {
     expectCategory('MITHILFE RD', KeywordCategory.other);
     expectCategory('Tragehilfe Rettungsdienst', KeywordCategory.other);
     expectCategory('Pathologie', KeywordCategory.other);

@@ -4,6 +4,7 @@
 
 ### Fehlerbehebungen
 * **Statusnamen nach Import:** Backups enthalten jetzt auch Namen und Farben der Status. Einsätze aus App-Versionen bis 1.1.0 behalten ihre bisherigen Statusnamen, auch bevor der erste Abruf gelungen ist.
+* **TH-Stichworte:** Zusammengeschriebene Stichworte wie „THGAS“ und „THPDRZS“ zählen jetzt als TH.
 * Die Einstellungen zeigen wieder „Build 112“.
 
 ## v1.2.0
