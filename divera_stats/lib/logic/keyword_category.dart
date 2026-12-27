@@ -2,7 +2,7 @@
 class KeywordCategory {
   static const KeywordCategory bma = KeywordCategory('BMA', ['BMA*'], colorIndex: 2);
   static const KeywordCategory feu = KeywordCategory('FEU', ['FEU*'], colorIndex: 0);
-  static const KeywordCategory th = KeywordCategory('TH', ['TH', 'THL'], colorIndex: 1);
+  static const KeywordCategory th = KeywordCategory('TH', ['TH*'], colorIndex: 1);
 
   /// Auffangkategorie für alles, was keine andere Kategorie erfasst.
   static const KeywordCategory other = KeywordCategory('Sonstige', [], colorIndex: -1);
