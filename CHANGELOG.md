@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.0 (Build 113)
+## v1.2.0 (Build 112)
 
 ### Funktioniert jetzt für alle Einheiten
 * **Status-Rückmeldungen kommen aus DIVERA:** Namen und Farben der eigenen Status („3 Min“, „8 Min“, …) werden aus der API gelesen statt fest im Code zu stehen. Bisher funktionierte die Anzeige nur für eine einzige Einheit; bei allen anderen fielen Einsätze sogar komplett aus der Statistik.
