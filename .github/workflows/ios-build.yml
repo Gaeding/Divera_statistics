@@ -26,7 +26,9 @@ defaults:
 jobs:
   build-device:
     name: Release-Build (unsigniert)
-    runs-on: macos-26
+    # Intel statt ARM: Bei den ARM-Macs (macos-26) hatte GitHub zweimal
+    # 15 Minuten lang keinen freien Rechner und brach den Job ab.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
