@@ -66,6 +66,19 @@ class StatusCatalog {
   static const String noResponseColorHex = '9E9E9E';
   static const String unknownColorHex = '607D8B';
 
+  /// Status, die bis v1.1.0 fest im Code standen.
+  ///
+  /// Nur Rückfallebene: Einsätze aus alten Versionen oder deren Backups tragen
+  /// diese IDs ohne Namen, bis der erste Abruf die Definitionen aus DIVERA
+  /// liefert. Abgerufene Definitionen haben immer Vorrang.
+  static const Map<int, StatusDefinition> _legacy = {
+    72063: StatusDefinition(id: 72063, name: '3 Min', colorHex: '4CAF50'),
+    72066: StatusDefinition(id: 72066, name: '8 Min', colorHex: 'FBC02D'),
+    72067: StatusDefinition(id: 72067, name: '>8 Min', colorHex: 'FF9800'),
+    72062: StatusDefinition(id: 72062, name: 'Nicht einsatzbereit', colorHex: 'F44336'),
+    72061: StatusDefinition(id: 72061, name: 'Außer Dienst', colorHex: 'B71C1C'),
+  };
+
   final Map<int, StatusDefinition> _byId;
 
   StatusCatalog(Iterable<StatusDefinition> definitions) : _byId = {for (final d in definitions) d.id: d};
@@ -78,13 +91,13 @@ class StatusCatalog {
 
   String labelFor(int statusId) {
     if (statusId == Alarm.noResponseStatusId) return noResponseLabel;
-    final name = _byId[statusId]?.name ?? '';
+    final name = (_byId[statusId] ?? _legacy[statusId])?.name ?? '';
     return name.isNotEmpty ? name : 'Status $statusId';
   }
 
   String colorHexFor(int statusId) {
     if (statusId == Alarm.noResponseStatusId) return noResponseColorHex;
-    final hex = _byId[statusId]?.colorHex ?? '';
+    final hex = (_byId[statusId] ?? _legacy[statusId])?.colorHex ?? '';
     return hex.isNotEmpty ? hex : unknownColorHex;
   }
 

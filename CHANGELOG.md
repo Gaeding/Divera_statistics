@@ -28,6 +28,7 @@
 * Fehlermeldungen enthalten nie den Accesskey.
 
 ### Fehlerbehebungen
+* **Statusnamen nach Import:** Backups enthalten jetzt auch Namen und Farben der Status. Einsätze aus App-Versionen bis 1.1.0 behalten ihre bisherigen Statusnamen, auch bevor der erste Abruf gelungen ist.
 * **Backup-Import:** Datumswerte wurden beim Import um den Faktor 1000 falsch gelesen (Einsätze im Jahr ~58000). Bereits betroffene Datensätze werden beim Update automatisch repariert.
 * Backup-Import überschreibt keine lokalen Einsätze mehr (vorher gingen Adressen und Texte verloren).
 * Stichwort-Filter und Stichwort-Diagramm zählen jetzt identisch. „TH“ wird nur noch als eigenes Wort erkannt („MITHILFE“ ist kein TH-Einsatz).

@@ -20,7 +20,7 @@ void main() {
     alarm(id: 2, title: 'TH 1', date: DateTime(2026, 5, 1), status: 502),
     alarm(id: 3, title: 'BMA', date: DateTime(2026, 4, 1), status: 0),
     // Status-ID, die nicht im Katalog steht (z. B. andere Einheit/alter Status)
-    alarm(id: 4, title: 'Übung', date: DateTime(2026, 3, 1), status: 72063),
+    alarm(id: 4, title: 'Übung', date: DateTime(2026, 3, 1), status: 88888),
   ];
 
   Future<void> pump(WidgetTester tester, {List<Alarm>? override}) async {
@@ -41,7 +41,7 @@ void main() {
   testWidgets('zählt alle Einsätze, auch mit unbekannter Status-ID', (tester) async {
     await pump(tester);
     expect(find.text('Filter anpassen (4 Einsätze)'), findsOneWidget);
-    expect(find.text('Status 72063 (1)'), findsOneWidget);
+    expect(find.text('Status 88888 (1)'), findsOneWidget);
     expect(find.text('3 Min (1)'), findsOneWidget);
     expect(find.text('Keine Rückmeldung (1)'), findsOneWidget);
   });
@@ -140,11 +140,11 @@ void main() {
     await tester.tap(find.textContaining('Filter anpassen'));
     await tester.pumpAndSettle();
 
-    for (final key in ['status-501', 'status-502', 'status-72063', 'status-0']) {
+    for (final key in ['status-501', 'status-502', 'status-88888', 'status-0']) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
 
-    await tester.tap(find.byKey(const ValueKey('status-72063')));
+    await tester.tap(find.byKey(const ValueKey('status-88888')));
     await tester.pumpAndSettle();
     expect(find.text('Filter anpassen (3 Einsätze)'), findsOneWidget);
     expect(find.textContaining('Status (3/4)'), findsOneWidget);

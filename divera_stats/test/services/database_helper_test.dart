@@ -61,6 +61,15 @@ void main() {
     expect(statuses.first.colorHex, 'FF0000');
   });
 
+  test('Status aus einem Backup ergänzen nur, abgerufene bleiben aktuell', () async {
+    await db
+        .insertStatusesIfAbsent(const [StatusDefinition(id: 501, name: 'alt'), StatusDefinition(id: 502, name: 'B')]);
+    expect((await db.getStatuses()).map((s) => s.name), ['alt', 'B']);
+    await db.replaceStatuses(const [StatusDefinition(id: 501, name: 'neu')]);
+    await db.insertStatusesIfAbsent(const [StatusDefinition(id: 501, name: 'alt')]);
+    expect((await db.getStatuses()).map((s) => s.name), ['neu']);
+  });
+
   group('mehrere Einheiten', () {
     const ff = [StatusDefinition(id: 501, name: '3 Min', unit: 'FF')];
     const thw = [StatusDefinition(id: 900, name: 'Komme', unit: 'THW')];

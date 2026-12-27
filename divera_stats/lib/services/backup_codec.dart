@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/alarm_model.dart';
+import '../models/status_definition.dart';
 
 /// Fehler beim Einlesen einer Backup-Datei.
 class BackupFormatException implements Exception {
@@ -17,9 +18,12 @@ class BackupFormatException implements Exception {
 /// ```json
 /// {"format": "divera_stats_backup", "version": 2, "exportedAt": "...",
 ///  "alarms": [{"id": 1, "title": "FEU 2", "date": 1700000000000, "statusId": 0,
-///              "unit": "Feuerwehr Musterstadt"}]}
+///              "unit": "Feuerwehr Musterstadt"}],
+///  "statuses": [{"id": 501, "name": "3 Min", "colorHex": "4CAF50", "sorting": 0,
+///                "unit": "Feuerwehr Musterstadt"}]}
 /// ```
-/// `unit` fehlt, wenn die Einheit unbekannt ist.
+/// `unit` fehlt, wenn die Einheit unbekannt ist. `statuses` ist optional und
+/// sorgt dafür, dass die Statusnamen auch vor dem ersten Abruf stimmen.
 ///
 /// Exportiert werden nur Stichwort, Zeitpunkt, eigener Status und Einheit. Adresse und
 /// Einsatztext bleiben auf dem Gerät, weil der Text oft Adressen, Namen oder
@@ -31,7 +35,11 @@ class BackupCodec {
   static const String formatName = 'divera_stats_backup';
   static const int currentVersion = 2;
 
-  static String encode(List<Alarm> alarms, {DateTime? exportedAt}) {
+  static String encode(
+    List<Alarm> alarms, {
+    List<StatusDefinition> statuses = const [],
+    DateTime? exportedAt,
+  }) {
     return jsonEncode({
       'format': formatName,
       'version': currentVersion,
@@ -46,6 +54,7 @@ class BackupCodec {
             if (a.unit.isNotEmpty) 'unit': a.unit,
           },
       ],
+      'statuses': [for (final s in statuses) s.toMap()],
     });
   }
 
@@ -91,6 +100,29 @@ class BackupCodec {
       ));
     }
     return alarms;
+  }
+
+  /// Liest die Status-Definitionen eines Backups. Leer bei älteren Backups.
+  static List<StatusDefinition> decodeStatuses(String content) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(content);
+    } on FormatException {
+      return const [];
+    }
+    final entries = decoded is Map ? decoded['statuses'] : null;
+    if (entries is! List) return const [];
+    return [
+      for (final e in entries)
+        if (e is Map && _toInt(e['id']) > 0)
+          StatusDefinition(
+            id: _toInt(e['id']),
+            name: (e['name'] ?? '').toString(),
+            colorHex: (e['colorHex'] ?? '').toString(),
+            sorting: _toInt(e['sorting']),
+            unit: (e['unit'] ?? '').toString(),
+          ),
+    ];
   }
 
   static int _toInt(Object? v) {

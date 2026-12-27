@@ -24,10 +24,11 @@ class BackupHelper {
   /// tatsächlich geteiltes Backup zählt für die Erinnerung.
   static Future<bool> export() async {
     final alarms = await DatabaseHelper.instance.getAllAlarms();
+    final statuses = await DatabaseHelper.instance.getStatuses();
     final directory = await getTemporaryDirectory();
     final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
     final file = File('${directory.path}/divera_stats_backup_$timestamp.json');
-    await file.writeAsString(BackupCodec.encode(alarms));
+    await file.writeAsString(BackupCodec.encode(alarms, statuses: statuses));
     final result = await Share.shareXFiles(
       [XFile(file.path)],
       text: 'Divera Stats Backup (ohne Adressen und Einsatztexte)',
@@ -47,8 +48,10 @@ class BackupHelper {
     final path = result?.files.single.path;
     if (path == null) return null;
 
-    final alarms = BackupCodec.decode(await File(path).readAsString());
+    final content = await File(path).readAsString();
+    final alarms = BackupCodec.decode(content);
     final added = await DatabaseHelper.instance.insertAlarmsIfAbsent(alarms);
+    await DatabaseHelper.instance.insertStatusesIfAbsent(BackupCodec.decodeStatuses(content));
     return ImportResult(read: alarms.length, added: added);
   }
 }

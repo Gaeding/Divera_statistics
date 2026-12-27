@@ -181,6 +181,18 @@ class DatabaseHelper {
     });
   }
 
+  /// Ergänzt Status-Definitionen aus einem Backup. Bereits aus DIVERA
+  /// abgerufene Definitionen sind aktueller und bleiben unverändert.
+  Future<void> insertStatusesIfAbsent(List<StatusDefinition> statuses) async {
+    if (statuses.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final s in statuses) {
+      batch.insert('statuses', s.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<List<StatusDefinition>> getStatuses() async {
     final db = await database;
     final result = await db.query('statuses', orderBy: 'sorting ASC, id ASC');
