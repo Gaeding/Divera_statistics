@@ -1,6 +1,7 @@
 import 'package:divera_stats/models/alarm_model.dart';
 import 'package:divera_stats/models/status_definition.dart';
 import 'package:divera_stats/screens/stats_screen.dart';
+import 'package:divera_stats/widgets/charts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,8 +24,8 @@ void main() {
     alarm(id: 4, title: 'Übung', date: DateTime(2026, 3, 1), status: 88888),
   ];
 
-  Future<void> pump(WidgetTester tester, {List<Alarm>? override}) async {
-    tester.view.physicalSize = const Size(1080, 4000);
+  Future<void> pump(WidgetTester tester, {List<Alarm>? override, double width = 1080}) async {
+    tester.view.physicalSize = Size(width, 4000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -38,9 +39,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openTab(WidgetTester tester, String name) async {
+    await tester.tap(find.widgetWithText(Tab, name));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openFilter(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.filter_list));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> closeFilter(WidgetTester tester) async {
+    await tester.tap(find.textContaining(' anzeigen'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('zählt alle Einsätze, auch mit unbekannter Status-ID', (tester) async {
     await pump(tester);
-    expect(find.text('Filter anpassen (4 Einsätze)'), findsOneWidget);
+    expect(find.text('4 Einsätze ausgewertet'), findsOneWidget);
+    await openTab(tester, 'Beteiligung');
     expect(find.text('Status 88888 (1)'), findsOneWidget);
     expect(find.text('3 Min (1)'), findsOneWidget);
     expect(find.text('Keine Rückmeldung (1)'), findsOneWidget);
@@ -53,8 +70,7 @@ void main() {
     expect(find.text('Vor 9 Tagen'), findsOneWidget);
     expect(find.textContaining('Für 2025 sind keine Einsätze gespeichert'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Filter anpassen'));
-    await tester.pumpAndSettle();
+    await openFilter(tester);
     await tester.tap(find.byKey(const ValueKey('status-501')));
     await tester.pumpAndSettle();
     expect(find.text('Vor 40 Tagen'), findsOneWidget);
@@ -69,8 +85,7 @@ void main() {
 
   testWidgets('eine Einheit: kein Einheiten-Filter', (tester) async {
     await pump(tester, override: [alarm(id: 1, unit: 'FF', date: DateTime(2026, 6, 1)), alarm(id: 2)]);
-    await tester.tap(find.textContaining('Filter anpassen'));
-    await tester.pumpAndSettle();
+    await openFilter(tester);
     expect(find.text('Alle Einheiten'), findsNothing);
   });
 
@@ -80,15 +95,14 @@ void main() {
       alarm(id: 2, unit: 'FF', status: 501, date: DateTime(2026, 6, 2)),
       alarm(id: 3, unit: 'THW', title: 'THV', status: 900, date: DateTime(2026, 5, 1)),
     ]);
-    expect(find.text('Filter anpassen (3 Einsätze)'), findsOneWidget);
-    await tester.tap(find.textContaining('Filter anpassen'));
-    await tester.pumpAndSettle();
+    expect(find.text('3 Einsätze ausgewertet'), findsOneWidget);
+    await openFilter(tester);
     await tester.tap(find.text('Alle Einheiten'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('THW').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Filter anpassen (1 Einsätze)'), findsOneWidget);
+    expect(find.text('1 Einsatz ausgewertet'), findsOneWidget);
     expect(find.text('Einheit: THW'), findsOneWidget);
     expect(find.text('Vor 40 Tagen'), findsOneWidget);
     expect(find.byKey(const ValueKey('status-900')), findsOneWidget);
@@ -97,6 +111,7 @@ void main() {
 
   testWidgets('Beteiligung: Status festlegen, Quote berechnen und merken', (tester) async {
     await pump(tester);
+    await openTab(tester, 'Beteiligung');
     expect(find.textContaining('Lege fest, welche Status'), findsOneWidget);
     await tester.tap(find.text('Status festlegen'));
     await tester.pumpAndSettle();
@@ -112,8 +127,8 @@ void main() {
     // Bleibt nach dem erneuten Öffnen und ignoriert den Status-Filter.
     await tester.pumpWidget(const SizedBox());
     await pump(tester);
-    await tester.tap(find.textContaining('Filter anpassen'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Beteiligung');
+    await openFilter(tester);
     await tester.tap(find.byKey(const ValueKey('status-0')));
     await tester.pumpAndSettle();
     expect(find.text('Zugesagt bei 2 von 4 Einsätzen'), findsOneWidget);
@@ -133,12 +148,12 @@ void main() {
   testWidgets('zeigt Hinweis zur Datenbasis', (tester) async {
     await pump(tester);
     expect(find.textContaining('seit 15.01.2026'), findsOneWidget);
+    expect(find.textContaining('Ältester gespeicherter Einsatz: 01.03.2026'), findsOneWidget);
   });
 
   testWidgets('Status-Checkboxen kommen aus dem Katalog und filtern', (tester) async {
     await pump(tester);
-    await tester.tap(find.textContaining('Filter anpassen'));
-    await tester.pumpAndSettle();
+    await openFilter(tester);
 
     for (final key in ['status-501', 'status-502', 'status-88888', 'status-0']) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
@@ -146,7 +161,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('status-88888')));
     await tester.pumpAndSettle();
-    expect(find.text('Filter anpassen (3 Einsätze)'), findsOneWidget);
+    expect(find.text('3 Einsätze ausgewertet'), findsOneWidget);
     expect(find.textContaining('Status (3/4)'), findsOneWidget);
 
     await tester.tap(find.text('Keine'));
@@ -155,7 +170,46 @@ void main() {
 
     await tester.tap(find.text('Alle'));
     await tester.pumpAndSettle();
-    expect(find.text('Filter anpassen (4 Einsätze)'), findsOneWidget);
+    expect(find.text('4 Einsätze ausgewertet'), findsOneWidget);
+  });
+
+  testWidgets('Tagesansicht: blättert durch Monate und schließt sich beim Filterwechsel', (tester) async {
+    await pump(tester);
+    final chart = find.byType(CountBarChart);
+    final rect = tester.getRect(chart);
+    // Dritter von vier Monaten (Mai), rechts neben der 28 breiten y-Achse
+    await tester.tapAt(Offset(rect.left + 28 + (rect.width - 28) * 5 / 8, rect.bottom - 40));
+    await tester.pumpAndSettle();
+    expect(find.text('Einsätze im Monat 05/26'), findsOneWidget);
+    await tester.tap(find.byTooltip('Vorheriger Monat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Einsätze im Monat 04/26'), findsOneWidget);
+
+    await openFilter(tester);
+    await tester.tap(find.byKey(const ValueKey('status-0')));
+    await tester.pumpAndSettle();
+    await closeFilter(tester);
+    expect(find.text('Einsätze nach Monaten'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Filter zurücksetzen'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 Einsätze ausgewertet'), findsOneWidget);
+  });
+
+  testWidgets('viele Monate: Beschriftungen überlappen nicht', (tester) async {
+    await pump(tester,
+        override: [
+          for (var i = 0; i < 30; i++) alarm(id: i + 1, date: DateTime(2024, 1 + i, 1)),
+        ],
+        width: 400);
+    final labels = find.textContaining(RegExp(r'^\d\d/\d\d$'));
+    expect(labels, findsAtLeastNWidgets(3));
+    final rects = labels.evaluate().map((e) => tester.getRect(find.byWidget(e.widget))).toList()
+      ..sort((a, b) => a.left.compareTo(b.left));
+    for (var i = 1; i < rects.length; i++) {
+      // Die Testschrift ist breiter als Roboto (dort knapp 30), daher der Abstand der Mitten
+      expect(rects[i].center.dx - rects[i - 1].center.dx, greaterThanOrEqualTo(40));
+    }
   });
 
   testWidgets('Stichwort-Diagramm nutzt dieselbe Einordnung wie der Filter', (tester) async {

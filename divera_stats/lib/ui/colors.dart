@@ -14,7 +14,7 @@ Color colorFromHex(String hex, {Color fallback = Colors.blueGrey}) {
 }
 
 /// Schwarze oder weiße Schrift, je nachdem was auf [background] besser lesbar ist.
-Color readableTextColor(Color background) => background.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+Color readableTextColor(Color background) => background.computeLuminance() > 0.3 ? Colors.black : Colors.white;
 
 extension StatusCatalogColors on StatusCatalog {
   Color colorFor(int statusId) => colorFromHex(colorHexFor(statusId));
@@ -31,6 +31,14 @@ const List<Color> _keywordPalette = [
   Colors.lightGreen,
   Colors.brown,
 ];
+
+/// Symbol der Standard-Kategorien, für eigene Kategorien ein neutrales Etikett.
+IconData keywordIcon(KeywordCategory category) => switch (category.label.toUpperCase()) {
+      'FEU' => Icons.local_fire_department,
+      'TH' => Icons.handyman,
+      'BMA' => Icons.sensors,
+      _ => category == KeywordCategory.other ? Icons.notifications : Icons.label,
+    };
 
 Color keywordColor(KeywordCategory category) {
   final i = category.colorIndex;

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'screens/home_screen.dart';
 import 'services/sync_service.dart';
+import 'ui/theme.dart';
 
 /// Eindeutiger Task-Name für den Hintergrunddienst.
 const String fetchDiveraTask = 'fetchDiveraAlarmsTask';
@@ -83,17 +85,12 @@ class MyApp extends StatelessWidget {
           title: 'DIVERA Einsatzstatistik',
           debugShowCheckedModeBanner: false,
           themeMode: currentThemeMode,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: Colors.redAccent),
-            useMaterial3: true,
-          ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.redAccent,
-              brightness: Brightness.dark,
-            ),
-            useMaterial3: true,
-          ),
+          // Deutsche Systemtexte, z. B. „Einfügen“ im Textmenü
+          locale: const Locale('de'),
+          supportedLocales: const [Locale('de')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: buildAppTheme(Brightness.light),
+          darkTheme: buildAppTheme(Brightness.dark),
           home: home,
         );
       },

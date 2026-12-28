@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/colors.dart';
+import '../ui/theme.dart';
 
 /// Ein Segment eines Kreisdiagramms.
 class PieEntry {
@@ -27,30 +28,34 @@ class PieWithLegend extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          flex: 3,
-          child: PieChart(
-            PieChartData(
-              sectionsSpace: 2,
-              centerSpaceRadius: 35,
-              sections: [
-                for (final e in entries)
-                  PieChartSectionData(
-                    color: e.color,
-                    value: e.count.toDouble(),
-                    title: '${e.count}',
-                    radius: 50,
-                    titleStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: readableTextColor(e.color),
+          flex: 5,
+          child: SizedBox(
+            height: 190,
+            child: PieChart(
+              PieChartData(
+                sectionsSpace: 2,
+                centerSpaceRadius: 35,
+                sections: [
+                  for (final e in entries)
+                    PieChartSectionData(
+                      color: e.color,
+                      value: e.count.toDouble(),
+                      title: '${e.count}',
+                      radius: 50,
+                      titleStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: readableTextColor(e.color),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
+        const SizedBox(width: 8),
         Expanded(
-          flex: 2,
+          flex: 4,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,8 +74,7 @@ class PieWithLegend extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${e.label} (${e.count})',
-                          style: const TextStyle(fontSize: 11),
-                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
                         ),
                       ),
                     ],
@@ -84,11 +88,34 @@ class PieWithLegend extends StatelessWidget {
   }
 }
 
+/// Obergrenze und Schrittweite der y-Achse. Die Obergrenze liegt immer auf einem
+/// Schritt, damit die oberste Zahl nicht mit der darunter zusammenstößt.
+class AxisScale {
+  final double max;
+  final double interval;
+
+  const AxisScale(this.max, this.interval);
+
+  factory AxisScale.of(int maxValue) {
+    final top = math.max(maxValue, 4);
+    final step = (top / 5).ceil();
+    return AxisScale((top / step).ceil() * step.toDouble(), step.toDouble());
+  }
+}
+
 /// Einfaches Balkendiagramm über eine Liste von Werten.
 class CountBarChart extends StatelessWidget {
   final List<int> values;
-  final Color color;
+
+  /// Ohne Angabe die gemeinsame Diagrammfarbe, siehe [chartColor].
+  final Color? color;
+
+  /// Größte Balkenbreite. Bei vielen Werten werden die Balken schmaler.
   final double barWidth;
+
+  /// Platzbedarf einer Beschriftung. Reicht der Platz nicht für alle, wird
+  /// vom letzten Wert aus nur jede zweite, dritte … gezeigt.
+  final double? labelWidth;
 
   /// Fester Höchstwert der y-Achse, z. B. 100 für Prozentwerte.
   final double? maxY;
@@ -102,7 +129,8 @@ class CountBarChart extends StatelessWidget {
     super.key,
     required this.values,
     required this.bottomLabel,
-    this.color = Colors.amber,
+    this.color,
+    this.labelWidth,
     this.barWidth = 12,
     this.maxY,
     this.tooltip,
@@ -112,16 +140,31 @@ class CountBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maxValue = values.isEmpty ? 0 : values.reduce(math.max);
-    final maxY = this.maxY ?? math.max(maxValue, 4).toDouble();
-    final interval = math.max(1, (maxY / 5).ceil()).toDouble();
+    final axis = AxisScale.of(maxValue);
+    final maxY = this.maxY ?? axis.max;
+    final interval = this.maxY == null ? axis.interval : this.maxY! / 5;
 
+    return LayoutBuilder(builder: (context, constraints) {
+      final slot = math.max(1.0, (constraints.maxWidth - 28) / math.max(1, values.length));
+      final labelSpace = labelWidth == null ? 0.0 : MediaQuery.textScalerOf(context).scale(labelWidth!);
+      final labelStep = math.max(1, (labelSpace / slot).ceil());
+      return _chart(context, maxY, interval, math.min(barWidth, slot * 0.65), labelStep);
+    });
+  }
+
+  Widget _chart(BuildContext context, double maxY, double interval, double width, int labelStep) {
+    final barColor = color ?? chartColor(context);
     return BarChart(
       BarChartData(
         alignment: BarChartAlignment.spaceAround,
         maxY: maxY,
         barTouchData: BarTouchData(
           enabled: true,
+          // Auch über einem niedrigen Balken lässt sich tippen
+          allowTouchBarBackDraw: true,
           touchTooltipData: BarTouchTooltipData(
+            fitInsideHorizontally: true,
+            fitInsideVertically: true,
             getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
               tooltip?.call(group.x, rod.toY.toInt()) ?? '${rod.toY.toInt()}',
               const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
@@ -152,7 +195,8 @@ class CountBarChart extends StatelessWidget {
               showTitles: true,
               getTitlesWidget: (val, meta) {
                 final i = val.toInt();
-                final label = (i >= 0 && i < values.length) ? bottomLabel(i) : null;
+                final label =
+                    (i >= 0 && i < values.length && (values.length - 1 - i) % labelStep == 0) ? bottomLabel(i) : null;
                 if (label == null) return const SizedBox.shrink();
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -171,8 +215,8 @@ class CountBarChart extends StatelessWidget {
               barRods: [
                 BarChartRodData(
                   toY: values[i].toDouble(),
-                  color: color,
-                  width: barWidth,
+                  color: barColor,
+                  width: width,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ],

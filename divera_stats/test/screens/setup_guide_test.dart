@@ -69,9 +69,14 @@ void main() {
 
   testWidgets('führt zur Key-Eingabe und ist in den Einstellungen abrufbar', (tester) async {
     await startApp(tester);
-    await tester.tap(find.text('Accesskey eintragen'));
+    await tester.tap(find.text('API-Key eintragen'));
     await settle(tester);
-    expect(find.text('Key speichern'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await settle(tester);
+
+    await tester.tap(find.byTooltip('Einstellungen'));
+    await settle(tester);
 
     await tester.tap(find.text('Einrichtungsanleitung'));
     await settle(tester);

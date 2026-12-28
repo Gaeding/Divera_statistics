@@ -83,7 +83,8 @@ class AlarmStatistics {
     return counts;
   }
 
-  /// Anzahl je Monat, chronologisch sortiert (auch über Jahreswechsel hinweg).
+  /// Anzahl je Monat, chronologisch und lückenlos vom ersten bis zum letzten
+  /// Monat mit Einsätzen. Monate dazwischen ohne Einsätze stehen mit 0 darin.
   Map<YearMonth, int> countByMonth() {
     final counts = <YearMonth, int>{};
     for (final a in alarms) {
@@ -91,7 +92,12 @@ class AlarmStatistics {
       counts[key] = (counts[key] ?? 0) + 1;
     }
     final keys = counts.keys.toList()..sort();
-    return {for (final k in keys) k: counts[k]!};
+    if (keys.isEmpty) return const {};
+    final result = <YearMonth, int>{};
+    for (var m = keys.first; m.compareTo(keys.last) <= 0; m = YearMonth.of(DateTime(m.year, m.month + 1))) {
+      result[m] = counts[m] ?? 0;
+    }
+    return result;
   }
 
   /// Index 0 = Tag 1 des Monats.

@@ -52,6 +52,11 @@ void main() {
     await tester.tap(find.byTooltip('FEU löschen'));
     await tester.pumpAndSettle();
     expect(find.text('Sonstige (4)'), findsOneWidget);
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+    expect(find.text('FEU (1)'), findsOneWidget);
+    await tester.tap(find.byTooltip('FEU löschen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Standard wiederherstellen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wiederherstellen'));

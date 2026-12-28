@@ -1,9 +1,9 @@
 /// Zeiträume für die Einsatzliste und die Statistik.
 enum Timeframe {
-  last24h('24h', 'Letzte 24 Stunden', 'Letzte 24h'),
-  week('week', 'Letzte 7 Tage', 'Letzte Woche'),
-  month('month', 'Letzter Monat', 'Letzter Monat'),
-  year('year', 'Letztes Jahr', 'Letztes Jahr'),
+  last24h('24h', 'Letzte 24 Stunden', '24 Std.'),
+  week('week', 'Letzte 7 Tage', '7 Tage'),
+  month('month', 'Letzter Monat', '1 Monat'),
+  year('year', 'Letzte 12 Monate', '1 Jahr'),
   all('all', 'Alle Einsätze', 'Alle');
 
   /// Schlüssel, unter dem der Zeitraum in SharedPreferences gespeichert wird.
