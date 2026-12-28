@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../logic/keyword_category.dart';
 import '../logic/timeframe.dart';
 import '../models/alarm_model.dart';
 import '../models/status_definition.dart';
@@ -10,9 +10,14 @@ import '../services/api_key_store.dart';
 import '../services/backup_helper.dart';
 import '../services/backup_reminder.dart';
 import '../services/database_helper.dart';
+import '../services/keyword_catalog_store.dart';
 import '../services/sync_log.dart';
 import '../services/sync_service.dart';
+import '../services/sync_status.dart';
 import '../ui/colors.dart';
+import '../ui/format.dart';
+import '../ui/theme.dart';
+import 'api_key_dialog.dart';
 import 'debug_db_screen.dart';
 import 'settings_screen.dart';
 import 'setup_guide_screen.dart';
@@ -29,11 +34,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  // Lokaler State für Alarme, Ladeanzeige und Benutzereinstellungen
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Alarm> _allAlarms = [];
   StatusCatalog _statusCatalog = const StatusCatalog.empty();
+  KeywordCatalog _keywordCatalog = KeywordCatalog.defaults;
   DateTime? _syncedSince;
+  SyncStatus _syncStatus = const SyncStatus();
   bool _isLoading = false;
   bool _hasApiKey = false;
   bool _keyChecked = false;
@@ -42,33 +48,56 @@ class _HomeScreenState extends State<HomeScreen> {
   Timeframe _timeframe = Timeframe.week;
   final SyncService _syncService = SyncService();
 
+  /// Zählt neu geladene Daten, damit eine offene Statistik sich mit aktualisiert.
+  final ValueNotifier<int> _dataVersion = ValueNotifier(0);
+
   // Zähler für das Easter-Egg (3-maliges Tippen auf den Titel öffnet das Minispiel)
   int _titleTapCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _loadLocalAlarmsAndSync(); // Beim Initialisieren lokale Daten laden & bei Key-Existenz syncen
+    WidgetsBinding.instance.addObserver(this);
+    _loadLocalAlarmsAndSync();
   }
 
-  /// Lädt die gespeicherten Einsätze aus SQLite sowie Schlüssel & Zeitfilter aus SharedPreferences.
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _dataVersion.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _keyChecked) _refreshAfterResume();
+  }
+
+  /// Übernimmt, was der Hintergrund-Abruf inzwischen gespeichert hat, und ruft
+  /// selbst ab, wenn der letzte Versuch schon länger her ist.
+  Future<void> _refreshAfterResume() async {
+    // Der Hintergrund-Abruf schreibt aus einem eigenen Isolate.
+    await (await SharedPreferences.getInstance()).reload();
+    await _reloadLocalData();
+    if (!mounted || !_hasApiKey || _isLoading) return;
+    if (_syncStatus.isStale(DateTime.now())) await _syncWithDivera(manual: false);
+  }
+
+  /// Lädt die gespeicherten Einsätze und ruft neue ab, wenn ein Key hinterlegt ist.
   Future<void> _loadLocalAlarmsAndSync() async {
     await _reloadLocalData();
     final key = await const ApiKeyStore().read();
-    final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-
     setState(() {
       _hasApiKey = key.isNotEmpty;
       _keyChecked = true;
-      _timeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
     });
 
     // Beim allerersten Start die Anleitung zeigen, mit Key synchronisieren
     final firstStart = await SetupGuideScreen.claimFirstStart(hasApiKey: _hasApiKey);
     if (!mounted) return;
     if (_hasApiKey) {
-      await _syncWithDivera();
+      await _syncWithDivera(manual: false);
     } else if (firstStart) {
       await _openSetupGuide();
     }
@@ -77,35 +106,54 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Zeigt die Einrichtungsanleitung und führt auf Wunsch direkt zur Key-Eingabe.
   Future<void> _openSetupGuide() async {
     final enterKey = await SetupGuideScreen.open(context);
-    if (enterKey && mounted) await _openSettings();
+    if (enterKey && mounted) await _enterApiKey();
   }
 
-  /// Lädt Alarme, Status-Definitionen und Sync-Beginn aus dem lokalen Speicher.
+  Future<void> _enterApiKey() async {
+    final saved = await showApiKeyDialog(context);
+    if (saved && mounted) await _loadLocalAlarmsAndSync();
+  }
+
+  /// Lädt alles, was die Hauptseite anzeigt, aus dem lokalen Speicher.
   Future<void> _reloadLocalData() async {
     final alarms = await DatabaseHelper.instance.getAllAlarms();
     final statuses = await DatabaseHelper.instance.getStatuses();
+    final keywords = await const KeywordCatalogStore().read();
     final prefs = await SharedPreferences.getInstance();
-    final since = DateTime.tryParse(prefs.getString(SyncService.prefFirstSyncTime) ?? '');
     if (!mounted) return;
     setState(() {
       _allAlarms = alarms;
       _statusCatalog = StatusCatalog(statuses);
-      _syncedSince = since;
+      _keywordCatalog = keywords;
+      _syncedSince = DateTime.tryParse(prefs.getString(SyncService.prefFirstSyncTime) ?? '');
+      _syncStatus = SyncStatus.read(prefs);
+      _timeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
       _backupDue = BackupReminder(prefs).isDue(alarms, DateTime.now());
     });
+    _dataVersion.value++;
+  }
+
+  Future<void> _setTimeframe(Timeframe timeframe) async {
+    setState(() => _timeframe = timeframe);
+    await (await SharedPreferences.getInstance()).setString('home_timeframe', timeframe.key);
+  }
+
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   /// Backup direkt aus der Erinnerung heraus erstellen.
   Future<void> _createBackup() async {
-    String message;
     try {
       final shared = await BackupHelper.export();
-      message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
       if (shared && mounted) setState(() => _backupDue = false);
+      _showMessage(shared ? 'Backup erstellt.' : 'Backup abgebrochen.');
     } catch (e) {
-      message = 'Fehler beim Exportieren: $e';
+      _showMessage('Fehler beim Exportieren: $e');
     }
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _snoozeBackupReminder() async {
@@ -113,91 +161,72 @@ class _HomeScreenState extends State<HomeScreen> {
     await (await BackupReminder.load()).snooze(DateTime.now());
   }
 
-  /// Getter: Filtert die gesamte Alarmliste dynamisch basierend auf dem eingestellten Zeitraum (`_timeframe`).
-  List<Alarm> get _filteredAlarms {
-    final now = DateTime.now();
-    return _allAlarms.where((alarm) => _timeframe.contains(alarm.date, now)).toList();
-  }
-
-  String get _timeframeLabel => _timeframe.shortLabel;
-
-  /// Manuelle/Programmatische Synchronisation mit der DIVERA 24/7 API.
-  Future<void> _syncWithDivera() async {
-    // Abbruch, falls kein API-Key konfiguriert wurde
+  /// Ruft Einsätze von DIVERA ab. Automatische Abrufe ([manual] = `false`)
+  /// melden sich nur, wenn es neue Einsätze gibt; Fehler zeigt das Banner.
+  Future<void> _syncWithDivera({bool manual = true}) async {
     if (!_hasApiKey) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Kein Accesskey hinterlegt. Bitte öffne die Einstellungen.'),
-        ),
-      );
+      _showMessage('Es ist noch kein API-Key hinterlegt.');
       return;
     }
-
-    setState(() {
-      _isLoading = true;
-    });
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
 
     try {
-      // API-Anfrage durchführen & neue Daten in SQLite erfassen/aktualisieren.
+      final knownIds = _allAlarms.map((a) => a.id).toSet();
       // Rohdaten werden nur im Debug-Modus gespeichert.
       final result = await _syncService.sync(
         source: 'Vordergrund (App-Start/Manuell)',
         saveRawResponse: _isDebugMode,
       );
       await _reloadLocalData();
-
-      if (mounted && result != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${result.alarms.length} Alarme aktualisiert.')),
-        );
+      final added = result?.alarms.where((a) => !knownIds.contains(a.id)).length ?? 0;
+      if (added > 0) {
+        _showMessage(added == 1 ? '1 neuer Einsatz.' : '$added neue Einsätze.');
+      } else if (manual) {
+        _showMessage('Keine neuen Einsätze.');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Fehler beim Abrufen: $e')),
-        );
-      }
+      await _reloadLocalData();
+      if (manual) _showMessage('Fehler beim Abrufen: $e');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  /// Navigiert zum Einstellungs-Screen und aktualisiert den UI-State nach Rückkehr.
   Future<void> _openSettings() async {
-    final result = await Navigator.push(
+    final keyChanged = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (context) => SettingsScreen(
           isDebugMode: _isDebugMode,
-          onDebugModeChanged: (newMode) {
-            setState(() {
-              _isDebugMode = newMode;
-            });
-          },
+          onDebugModeChanged: (newMode) => setState(() => _isDebugMode = newMode),
         ),
       ),
     );
-
-    // Falls Einstellungen geändert wurden (Rückgabewert true), Daten neu laden
-    // Key geändert → neu synchronisieren. Sonst nur lokale Daten und Zeitraum
-    // neu laden (Import oder Zeitraum-Wechsel in den Einstellungen).
-    if (result == true) {
+    if (keyChanged == true) {
       await _loadLocalAlarmsAndSync();
-    } else {
-      final prefs = await SharedPreferences.getInstance();
-      final key = await const ApiKeyStore().read();
-      await _reloadLocalData();
-      if (mounted) {
-        setState(() {
-          _hasApiKey = key.isNotEmpty; // Key kann dort gelöscht worden sein
-          _timeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
-        });
-      }
+      return;
     }
+    // Dort können Einsätze importiert, Kategorien geändert oder der Key gelöscht worden sein.
+    final key = await const ApiKeyStore().read();
+    await _reloadLocalData();
+    if (mounted) setState(() => _hasApiKey = key.isNotEmpty);
+  }
+
+  void _openStats() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => ValueListenableBuilder<int>(
+          valueListenable: _dataVersion,
+          builder: (context, _, __) => StatsScreen(
+            alarms: _allAlarms,
+            statusCatalog: _statusCatalog,
+            syncedSince: _syncedSince,
+          ),
+        ),
+      ),
+    );
   }
 
   /// Debug-Feature: Liest die lokal gespeicherte JSON-Antwort der letzten API-Anfrage aus
@@ -310,8 +339,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dateFormat = DateFormat('dd.MM.yyyy HH:mm');
-    final displayedAlarms = _filteredAlarms; // Gefilterte Liste für die Anzeige
+    final now = DateTime.now();
+    final alarms = _allAlarms.where((a) => _timeframe.contains(a.date, now)).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -331,8 +360,6 @@ class _HomeScreenState extends State<HomeScreen> {
           },
           child: const Text('Divera Stats'),
         ),
-        backgroundColor: Colors.redAccent,
-        foregroundColor: Colors.white,
         actions: [
           // Exklusive Icons für den aktiven Debug-Modus
           if (_isDebugMode) ...[
@@ -364,18 +391,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.bar_chart),
             tooltip: 'Statistik',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => StatsScreen(
-                    alarms: _allAlarms,
-                    statusCatalog: _statusCatalog,
-                    syncedSince: _syncedSince,
-                  ),
-                ),
-              );
-            },
+            onPressed: _openStats,
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -390,198 +406,249 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Oberer Info-Balken mit Angaben zum Filter und Ladeindikator
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: Theme.of(context).brightness == Brightness.dark ? Colors.grey.shade900 : Colors.grey.shade200,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Einsätze ($_timeframeLabel): ${displayedAlarms.length}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                if (_isLoading)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-              ],
-            ),
-          ),
-
-          if (_backupDue)
-            Card(
-              margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.save_alt, color: Colors.redAccent),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text('Zeit für ein Backup', style: TextStyle(fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'DIVERA liefert archivierte Einsätze nicht noch einmal. Mit einem Backup bleibt deine '
-                      'Historie auch bei einem Handywechsel erhalten.',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Wrap(
-                        children: [
-                          TextButton(onPressed: _snoozeBackupReminder, child: const Text('Später')),
-                          TextButton(onPressed: _createBackup, child: const Text('Jetzt sichern')),
-                        ],
+          SizedBox(height: 4, child: _isLoading ? const LinearProgressIndicator() : null),
+          _buildTimeframeBar(alarms.length),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _syncWithDivera,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverList.list(children: [
+                    if (_hasApiKey && _syncStatus.failed && !_isLoading) _buildSyncWarning(),
+                    if (_backupDue) _buildBackupReminder(),
+                  ]),
+                  if (alarms.isEmpty)
+                    SliverFillRemaining(hasScrollBody: false, child: _buildEmptyState())
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      sliver: SliverList.builder(
+                        itemCount: alarms.length,
+                        itemBuilder: (context, index) => _buildAlarmCard(alarms[index]),
                       ),
                     ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeframeBar(int count) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: [
+              for (final t in Timeframe.values)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: ChoiceChip(
+                    label: Text(t.shortLabel),
+                    tooltip: t.label,
+                    showCheckmark: false,
+                    selected: t == _timeframe,
+                    onSelected: (_) => _setTimeframe(t),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(alarmCount(count), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSyncWarning() {
+    final scheme = Theme.of(context).colorScheme;
+    final since = _syncStatus.lastSuccess;
+    return _Notice(
+      icon: Icons.sync_problem,
+      title: 'Letzter Abruf fehlgeschlagen',
+      text: [
+        if (_syncStatus.error.isNotEmpty) '${_syncStatus.error}.',
+        if (since != null) 'Zuletzt erfolgreich: ${formatDateTime(since)}.',
+        'Was DIVERA bis zum nächsten Abruf archiviert, fehlt in deiner Statistik.',
+      ].join(' '),
+      background: scheme.errorContainer,
+      foreground: scheme.onErrorContainer,
+      actions: {'API-Key ändern': _enterApiKey, 'Erneut versuchen': _syncWithDivera},
+    );
+  }
+
+  Widget _buildBackupReminder() {
+    return _Notice(
+      icon: Icons.save_alt,
+      title: 'Zeit für ein Backup',
+      text: 'DIVERA liefert archivierte Einsätze nicht noch einmal. Mit einem Backup bleibt deine '
+          'Historie auch bei einem Handywechsel erhalten.',
+      actions: {'Später': _snoozeBackupReminder, 'Jetzt sichern': _createBackup},
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final noKey = _keyChecked && !_hasApiKey;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            noKey
+                ? 'Es ist noch kein API-Key hinterlegt.'
+                : _allAlarms.isEmpty
+                    ? 'Noch keine Einsätze gespeichert.'
+                    : 'Keine Einsätze im Zeitraum „${_timeframe.label}“.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          if (noKey) ...[
+            FilledButton.icon(
+              onPressed: _openSetupGuide,
+              icon: const Icon(Icons.menu_book),
+              label: const Text('Einrichtungsanleitung öffnen'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(onPressed: _enterApiKey, child: const Text('API-Key eintragen')),
+          ] else if (_allAlarms.isNotEmpty)
+            TextButton(
+              onPressed: () => _setTimeframe(Timeframe.all),
+              child: const Text('Alle Einsätze anzeigen'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAlarmCard(Alarm alarm) {
+    final statusColor = _statusCatalog.colorFor(alarm.myStatusId);
+    final category = _keywordCatalog.categoryOf(alarm.title);
+    final categoryColor = keywordColor(category);
+
+    final leading = CircleAvatar(
+      backgroundColor: categoryColor,
+      child: Icon(keywordIcon(category), color: readableTextColor(categoryColor), semanticLabel: category.label),
+    );
+    final title = Text(alarm.title, style: const TextStyle(fontWeight: FontWeight.bold));
+    // Umbruch statt fester Zeile, damit bei großer Schrift nichts überlappt
+    final subtitle = Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(formatDateTime(alarm.date), style: hintStyle(context)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: statusColor, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              _statusCatalog.labelFor(alarm.myStatusId),
+              style: TextStyle(color: readableTextColor(statusColor), fontSize: 11, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // Sensible Adressdaten werden strikt nur im Debug-Modus eingeblendet
+    final address = _isDebugMode ? alarm.address : '';
+    final hasDetails = alarm.text.isNotEmpty || address.isNotEmpty;
+
+    return Card(
+      key: ValueKey(alarm.id),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      child: !hasDetails
+          ? ListTile(leading: leading, title: title, subtitle: subtitle)
+          : ExpansionTile(
+              // Ohne eigenen Rahmen, sonst liegen Linien über den runden Ecken
+              shape: const Border(),
+              leading: leading,
+              title: title,
+              subtitle: subtitle,
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Divider(),
+                if (address.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text('📍 $address', style: const TextStyle(fontWeight: FontWeight.w500)),
+                  ),
+                if (alarm.text.isNotEmpty) Text(alarm.text, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+    );
+  }
+}
+
+/// Hinweiskarte über der Einsatzliste mit Aktionen am unteren Rand.
+class _Notice extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String text;
+  final Map<String, VoidCallback> actions;
+  final Color? background;
+  final Color? foreground;
+
+  const _Notice({
+    required this.icon,
+    required this.title,
+    required this.text,
+    required this.actions,
+    this.background,
+    this.foreground,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: background,
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: foreground),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: foreground),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold))),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(text, style: const TextStyle(fontSize: 13)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  children: [
+                    for (final MapEntry(:key, :value) in actions.entries)
+                      TextButton(
+                        onPressed: value,
+                        style: TextButton.styleFrom(foregroundColor: foreground),
+                        child: Text(key),
+                      ),
                   ],
                 ),
               ),
-            ),
-
-          // Einsatzliste oder Leermeldung
-          Expanded(
-            child: displayedAlarms.isEmpty && _keyChecked && !_hasApiKey
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('Es ist noch kein Accesskey hinterlegt.'),
-                        const SizedBox(height: 12),
-                        ElevatedButton.icon(
-                          onPressed: _openSetupGuide,
-                          icon: const Icon(Icons.menu_book),
-                          label: const Text('Einrichtungsanleitung öffnen'),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: _openSettings,
-                          child: const Text('Accesskey eintragen'),
-                        ),
-                      ],
-                    ),
-                  )
-                : displayedAlarms.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text('Keine Alarme für Zeitraum "$_timeframeLabel" vorhanden.'),
-                            const SizedBox(height: 12),
-                            ElevatedButton.icon(
-                              onPressed: _openSettings,
-                              icon: const Icon(Icons.settings),
-                              label: const Text('Zeitraum oder Key anpassen'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _syncWithDivera, // Pull-to-Refresh Unterstützung
-                        child: ListView.builder(
-                          itemCount: displayedAlarms.length,
-                          itemBuilder: (context, index) {
-                            final alarm = displayedAlarms[index];
-                            final statusColor = _statusCatalog.colorFor(alarm.myStatusId);
-                            final statusLabel = _statusCatalog.labelFor(alarm.myStatusId);
-
-                            return Card(
-                              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              clipBehavior: Clip.antiAlias,
-                              child: ExpansionTile(
-                                // Icon-Badge mit Farbe des eigenen Status
-                                leading: CircleAvatar(
-                                  backgroundColor: statusColor,
-                                  child: const Icon(Icons.warning, color: Colors.white),
-                                ),
-                                // Alarm-Titel und kompakter Status-Chip
-                                title: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        alarm.title,
-                                        style: const TextStyle(fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: statusColor,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        statusLabel,
-                                        style: TextStyle(
-                                          color: readableTextColor(statusColor),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                // Ausrückedatum formatiert
-                                subtitle: Text(
-                                  dateFormat.format(alarm.date),
-                                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                                ),
-                                // Ausklappbare Detailansicht für Adresse (nur Debug) & Einsatztext
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Divider(),
-
-                                        // Sensible Adressdaten werden strikt nur im Debug-Modus eingeblendet
-                                        if (_isDebugMode && alarm.address.isNotEmpty) ...[
-                                          Row(
-                                            children: [
-                                              const Icon(Icons.location_on, size: 16, color: Colors.orange),
-                                              const SizedBox(width: 4),
-                                              Expanded(
-                                                child: Text(
-                                                  alarm.address,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w500,
-                                                    color: Colors.orange,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 8),
-                                        ],
-
-                                        // Sachverhalt/Einsatztext
-                                        if (alarm.text.isNotEmpty) ...[
-                                          Text(
-                                            alarm.text,
-                                            style: const TextStyle(fontSize: 13),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

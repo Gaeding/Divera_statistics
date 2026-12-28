@@ -44,6 +44,22 @@ class _KeywordCategoriesScreenState extends State<KeywordCategoriesScreen> {
     await _store.write(catalog);
   }
 
+  Future<void> _delete(KeywordCatalog catalog, int index) async {
+    await _save([...catalog.categories]..removeAt(index));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Kategorie ${catalog.categories[index].label} gelöscht.'),
+        action: SnackBarAction(
+          label: 'Rückgängig',
+          onPressed: () {
+            if (mounted) _save(catalog.categories);
+          },
+        ),
+      ));
+  }
+
   Future<void> _reset() async {
     await _store.reset();
     if (mounted) setState(() => _catalog = KeywordCatalog.defaults);
@@ -78,8 +94,6 @@ class _KeywordCategoriesScreenState extends State<KeywordCategoriesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Stichwort-Kategorien'),
-        backgroundColor: Colors.redAccent,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.restore),
@@ -180,7 +194,7 @@ class _KeywordCategoriesScreenState extends State<KeywordCategoriesScreen> {
                   IconButton(
                     icon: const Icon(Icons.delete_outline),
                     tooltip: '${categories[i].label} löschen',
-                    onPressed: () => _save([...categories]..removeAt(i)),
+                    onPressed: () => _delete(catalog, i),
                   ),
                   ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle)),
                 ],

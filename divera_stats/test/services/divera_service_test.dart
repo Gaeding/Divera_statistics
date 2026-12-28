@@ -36,7 +36,7 @@ void main() {
       service.fetchPull(),
       throwsA(isA<DiveraApiException>()
           .having((e) => e.statusCode, 'statusCode', 403)
-          .having((e) => e.message, 'message', 'Accesskey ungültig')),
+          .having((e) => e.message, 'message', 'API-Key ungültig oder abgelaufen')),
     );
   });
 

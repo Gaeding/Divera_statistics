@@ -18,6 +18,10 @@ class SyncService {
   static const String prefLastSyncSuccess = 'last_sync_success';
   static const String prefLastSyncSource = 'last_sync_source';
 
+  /// Zeitpunkt des letzten erfolgreichen Abrufs und Grund des letzten Fehlers.
+  static const String prefLastSuccessTime = 'last_success_time';
+  static const String prefLastSyncError = 'last_sync_error';
+
   /// Name der Einheit beim letzten erfolgreichen Abruf.
   static const String prefLastSyncUnit = 'last_sync_unit';
 
@@ -57,18 +61,20 @@ class SyncService {
       await log.append(source, true, detail: '${result.alarms.length} Alarme');
       return result;
     } catch (e) {
-      await _recordStatus(false, source);
+      await _recordStatus(false, source, error: e.toString());
       await log.append(source, false, detail: e.toString());
       rethrow;
     }
   }
 
-  Future<void> _recordStatus(bool success, String source) async {
+  Future<void> _recordStatus(bool success, String source, {String error = ''}) async {
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now().toIso8601String();
     await prefs.setString(prefLastSyncTime, now);
     await prefs.setBool(prefLastSyncSuccess, success);
     await prefs.setString(prefLastSyncSource, source);
+    await prefs.setString(prefLastSyncError, error);
+    if (success) await prefs.setString(prefLastSuccessTime, now);
     if (success && !prefs.containsKey(prefFirstSyncTime)) {
       await prefs.setString(prefFirstSyncTime, now);
     }

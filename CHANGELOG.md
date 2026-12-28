@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.3.0
+
+### Übersichtlicher aufgebaut
+* **Hauptseite:** Der Zeitraum steht als Auswahl direkt über der Liste statt in den Einstellungen. Jeder Einsatz zeigt ein Symbol für seine Kategorie, der Status steht daneben in seiner Farbe.
+* **Statistik:** Drei Reiter (Überblick, Beteiligung, Zeiten) statt einer langen Seite. Der Filter bleibt beim Scrollen sichtbar und lässt sich mit einem Tipp zurücksetzen.
+* **Einstellungen:** Gruppen für Abruf, Anzeige und Backup. Das Design folgt auf Wunsch wieder dem System.
+* Einheitliche Farben und Begriffe, besser lesbare Hilfstexte, deutsche Systemtexte (z. B. „Einfügen“).
+
+### Fehlerbehebungen
+* **Fehlgeschlagener Abruf:** Die Hauptseite zeigt einen deutlichen Hinweis mit Grund und letztem erfolgreichen Abruf, bis der Abruf wieder klappt.
+* **Aktualisierung:** Kommt die App aus dem Hintergrund zurück, lädt sie neue Einsätze von selbst.
+* **Monatsdiagramm:** Bleibt auch bei mehreren Jahren lesbar. Monate ohne Einsätze erscheinen als Lücke. In der Tagesansicht lässt sich durch die Monate blättern.
+* Die Tagesansicht bleibt nach einem Filterwechsel nicht mehr auf einem alten Monat stehen.
+* Der Hinweis zur Datenbasis stimmt auch nach einem Backup-Import.
+* Einsätze ohne Text klappen nicht mehr leer auf.
+* Der gespeicherte API-Key wird nicht mehr im Klartext angezeigt; Löschen fragt nach.
+* Gelöschte Stichwort-Kategorien lassen sich direkt wiederherstellen.
+
 ## v1.2.1
 
 ### Fehlerbehebungen

@@ -57,7 +57,7 @@ class DiveraService {
     }
 
     if (response.statusCode == 401 || response.statusCode == 403) {
-      throw DiveraApiException('Accesskey ungültig', statusCode: response.statusCode);
+      throw DiveraApiException('API-Key ungültig oder abgelaufen', statusCode: response.statusCode);
     }
     if (response.statusCode != 200) {
       throw DiveraApiException('Unerwartete Antwort', statusCode: response.statusCode);

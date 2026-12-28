@@ -63,4 +63,14 @@ void main() {
     expect(days[30], 1);
     expect(const YearMonth(2028, 2).daysInMonth, 29);
   });
+
+  test('countByMonth zeigt Monate ohne Einsätze mit 0', () {
+    final months = AlarmStatistics([
+      alarm(id: 1, date: DateTime(2025, 11, 30)),
+      alarm(id: 2, date: DateTime(2026, 2, 1)),
+    ]).countByMonth();
+    expect(months.keys.map((m) => m.shortLabel), ['11/25', '12/25', '01/26', '02/26']);
+    expect(months.values, [1, 0, 0, 1]);
+    expect(const AlarmStatistics([]).countByMonth(), isEmpty);
+  });
 }

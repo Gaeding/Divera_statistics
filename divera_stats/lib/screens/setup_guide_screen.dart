@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Einrichtungsanleitung: Accesskey finden, eintragen, Hintergrund-Sync
+/// Einrichtungsanleitung: API-Key finden, eintragen, Hintergrund-Sync
 /// absichern und der Sonderfall mehrerer Einheiten.
 ///
 /// Erscheint beim ersten Öffnen der App automatisch und ist danach jederzeit
@@ -15,7 +15,7 @@ class SetupGuideScreen extends StatelessWidget {
   const SetupGuideScreen({super.key});
 
   /// Öffnet die Anleitung. Liefert `true`, wenn der Nutzer direkt den
-  /// Accesskey eintragen möchte.
+  /// API-Key eintragen möchte.
   static Future<bool> open(BuildContext context) async {
     final enterKey = await Navigator.push<bool>(
       context,
@@ -38,8 +38,6 @@ class SetupGuideScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Einrichtungsanleitung'),
-        backgroundColor: Colors.redAccent,
-        foregroundColor: Colors.white,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -48,7 +46,7 @@ class SetupGuideScreen extends StatelessWidget {
           const SizedBox(height: 8),
           const Text(
             'Die App wertet deine Alarmierungen aus DIVERA 24/7 aus. Dafür braucht sie einen '
-            'API-Key (auch Accesskey genannt) aus deinem DIVERA-Zugang.',
+            'API-Key aus deinem DIVERA-Zugang.',
           ),
           const SizedBox(height: 16),
           const _GuideStep(
@@ -66,10 +64,10 @@ class SetupGuideScreen extends StatelessWidget {
           ),
           const _GuideStep(
             number: '2',
-            title: 'Accesskey in der App speichern',
+            title: 'API-Key in der App speichern',
             lines: [
-              'Öffne in dieser App die Einstellungen (Zahnrad oben rechts).',
-              'Füge den Key in das Feld „DIVERA Accesskey“ ein und tippe auf „Key speichern“.',
+              'Tippe unten auf „API-Key eintragen“.',
+              'Füge den Key ein und tippe auf „Speichern“. Später kannst du ihn in den Einstellungen ersetzen.',
             ],
           ),
           const _GuideStep(
@@ -79,7 +77,7 @@ class SetupGuideScreen extends StatelessWidget {
               'Nach dem Speichern lädt die App deine Einsätze automatisch.',
               'DIVERA liefert nur Einsätze, die noch nicht archiviert sind. Ältere fehlen deshalb, '
                   'ab jetzt wächst deine Historie mit jedem Abruf.',
-              'Siehst du nichts, wähle in den Einstellungen einen längeren Zeitraum für die Hauptseite.',
+              'Siehst du nichts, wähle über der Einsatzliste einen längeren Zeitraum.',
             ],
           ),
           if (Platform.isAndroid)
@@ -88,7 +86,7 @@ class SetupGuideScreen extends StatelessWidget {
               title: 'Abruf im Hintergrund erlauben',
               lines: [
                 'Die App ruft etwa alle 3 Stunden neue Einsätze ab. Android kann das stoppen, um Akku zu sparen.',
-                'Tippe unten in den Einstellungen auf „Akku-Einstellungen öffnen“ und wähle für Divera Stats '
+                'Tippe in den Einstellungen auf „Akku-Einstellungen öffnen“ und wähle für Divera Stats '
                     '„Unbeschränkt“.',
               ],
             ),
@@ -105,7 +103,7 @@ class SetupGuideScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Dein Accesskey wird verschlüsselt auf diesem Gerät gespeichert und nur für den Abruf bei DIVERA '
+            'Dein API-Key wird verschlüsselt auf diesem Gerät gespeichert und nur für den Abruf bei DIVERA '
             'verwendet. Gib ihn nicht weiter.',
           ),
           const SizedBox(height: 8),
@@ -118,7 +116,7 @@ class SetupGuideScreen extends StatelessWidget {
           child: FilledButton.icon(
             onPressed: () => Navigator.pop(context, true),
             icon: const Icon(Icons.key),
-            label: const Text('Accesskey eintragen'),
+            label: const Text('API-Key eintragen'),
           ),
         ),
       ),
@@ -146,7 +144,7 @@ class _GuideStep extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 16,
-              backgroundColor: Colors.redAccent,
+              backgroundColor: Colors.red.shade700,
               foregroundColor: Colors.white,
               child: icon != null ? Icon(icon, size: 18) : Text(number ?? ''),
             ),

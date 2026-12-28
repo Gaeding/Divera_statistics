@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../logic/alarm_filter.dart';
 import '../logic/alarm_statistics.dart';
@@ -11,11 +10,14 @@ import '../models/status_definition.dart';
 import '../services/keyword_catalog_store.dart';
 import '../services/participation_store.dart';
 import '../ui/colors.dart';
+import '../ui/format.dart';
+import '../ui/theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/week_heatmap.dart';
 import '../widgets/year_overview.dart';
 
-/// Statistik-Ansicht mit Filtern (Zeitraum, Stichwort, Status) und Diagrammen.
+/// Statistik in drei Reitern (Überblick, Beteiligung, Zeiten) mit gemeinsamem
+/// Filter, der beim Scrollen sichtbar bleibt.
 ///
 /// Die Berechnungen liegen in [AlarmFilter] und [AlarmStatistics]; dieser
 /// Screen kümmert sich nur um Darstellung und Bedienung.
@@ -64,7 +66,12 @@ class _StatsScreenState extends State<StatsScreen> {
     });
   }
 
-  static const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  /// Neuer Filter. Die Tagesansicht schließt sich, weil ihr Monat außerhalb des
+  /// neuen Zeitraums liegen kann.
+  void _setFilter(AlarmFilter filter) => setState(() {
+        _filter = filter;
+        _drillDownMonth = null;
+      });
 
   /// Einsätze der gewählten Einheit (ohne Auswahl: alle).
   List<Alarm> get _unitAlarms => AlarmFilter(unit: _filter.unit).apply(widget.alarms, widget.now ?? DateTime.now());
@@ -91,66 +98,91 @@ class _StatsScreenState extends State<StatsScreen> {
     // dem Einheiten-, Stichwort- und Status-Filter.
     final anyTime = _filter.copyWith(timeframe: Timeframe.all).apply(widget.alarms, now);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Einsatzstatistik'),
-        backgroundColor: Colors.redAccent,
-        foregroundColor: Colors.white,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Einsatzstatistik'),
+          bottom: const TabBar(
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white,
+            indicatorColor: Colors.white,
+            labelPadding: EdgeInsets.symmetric(horizontal: 4),
+            tabs: [Tab(text: 'Überblick'), Tab(text: 'Beteiligung'), Tab(text: 'Zeiten')],
+          ),
+        ),
+        body: Column(
           children: [
-            _buildFilterCard(filtered.length),
-            if (widget.syncedSince != null) _buildCoverageHint(widget.syncedSince!),
-            if (anyTime.isNotEmpty) ..._buildYearOverview(anyTime, now),
-            if (filtered.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text(
-                    'Keine Einsätze für die gewählte Filterkombination vorhanden.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
-            else ...[
-              _buildParticipation(now),
-              _section('Status-Verteilung', 200, _buildStatusPie(stats)),
-              _section('Einsätze nach Stichwort', 200, _buildKeywordPie(stats)),
-              _section(
-                'Einsätze nach Wochentagen',
-                220,
-                CountBarChart(
-                  values: stats.countByWeekday(),
-                  color: Colors.orangeAccent,
-                  barWidth: 16,
-                  bottomLabel: (i) => _weekdays[i],
-                ),
+            _buildFilterBar(filtered.length),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _tab('overview', [
+                    if (anyTime.isNotEmpty) ..._buildYearOverview(anyTime, now),
+                    if (filtered.isEmpty)
+                      _emptyHint()
+                    else ...[
+                      _section('Einsätze nach Stichwort', _buildKeywordPie(stats)),
+                      _buildMonthSection(stats),
+                    ],
+                    if (widget.syncedSince != null && widget.alarms.isNotEmpty) _buildCoverageHint(widget.syncedSince!),
+                  ]),
+                  _tab('participation', [
+                    if (filtered.isEmpty)
+                      _emptyHint()
+                    else ...[
+                      _buildParticipation(now),
+                      _section('Status-Verteilung', _buildStatusPie(stats)),
+                    ],
+                  ]),
+                  _tab('times', [
+                    if (filtered.isEmpty)
+                      _emptyHint()
+                    else ...[
+                      _section('Einsätze nach Wochentag und Uhrzeit', WeekHeatmap(stats: stats)),
+                      _section(
+                        'Einsätze nach Wochentagen',
+                        CountBarChart(
+                          values: stats.countByWeekday(),
+                          barWidth: 16,
+                          bottomLabel: (i) => weekdayLabels[i],
+                          tooltip: (i, v) => '${weekdayLabels[i]}\n${alarmCount(v)}',
+                        ),
+                        height: 220,
+                      ),
+                      _section(
+                        'Einsätze nach Uhrzeit',
+                        CountBarChart(
+                          values: stats.countByHour(),
+                          barWidth: 8,
+                          bottomLabel: (i) => i % 3 == 0 ? '${i}h' : null,
+                          tooltip: (i, v) => '$i–${i + 1} Uhr\n${alarmCount(v)}',
+                        ),
+                        height: 220,
+                      ),
+                    ],
+                  ]),
+                ],
               ),
-              _section(
-                'Einsätze nach Uhrzeit (Stunden)',
-                220,
-                CountBarChart(
-                  values: stats.countByHour(),
-                  barWidth: 8,
-                  bottomLabel: (i) => i % 3 == 0 ? '${i}h' : null,
-                  tooltip: (i, v) => '$i–${i + 1} Uhr\n$v Einsätze',
-                ),
-              ),
-              const Text(
-                'Einsätze nach Wochentag und Uhrzeit',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              WeekHeatmap(stats: stats),
-              const SizedBox(height: 24),
-              _buildMonthSection(stats),
-            ],
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _tab(String key, List<Widget> children) {
+    return SingleChildScrollView(
+      key: PageStorageKey(key),
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
+  }
+
+  Widget _emptyHint() {
+    return const Padding(
+      padding: EdgeInsets.all(32),
+      child: Text('Keine Einsätze für die gewählte Filterkombination vorhanden.', textAlign: TextAlign.center),
     );
   }
 
@@ -164,17 +196,14 @@ class _StatsScreenState extends State<StatsScreen> {
     return [
       KeyFigures(stats: yearStats),
       if (_filter.timeframe != Timeframe.all)
-        const Text(
-          'Kennzahlen und Jahresvergleich sind unabhängig vom gewählten Zeitraum.',
-          style: TextStyle(fontSize: 12, color: Colors.grey),
-        ),
+        Text('Kennzahlen und Jahresvergleich sind unabhängig vom gewählten Zeitraum.', style: hintStyle(context)),
       const SizedBox(height: 16),
       YearComparison(stats: yearStats),
       const SizedBox(height: 24),
     ];
   }
 
-  Widget _section(String title, double height, Widget child) {
+  Widget _section(String title, Widget child, {double? height}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(
@@ -189,20 +218,13 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Widget _buildCoverageHint(DateTime since) {
+    final oldest = widget.alarms.map((a) => a.date).reduce((a, b) => a.isBefore(b) ? a : b);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        children: [
-          const Icon(Icons.info_outline, size: 16, color: Colors.grey),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              'DIVERA liefert nur nicht archivierte Einsätze. Die Statistik enthält, '
-              'was die App seit ${DateFormat('dd.MM.yyyy').format(since)} synchronisiert hat.',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.only(top: 24),
+      child: Text(
+        'Ältester gespeicherter Einsatz: ${formatDate(oldest)}. Die App ruft seit ${formatDate(since)} ab. '
+        'DIVERA liefert nur nicht archivierte Einsätze, ältere können deshalb fehlen.',
+        style: hintStyle(context),
       ),
     );
   }
@@ -213,7 +235,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final alarms = _filter.copyWith(excludedStatusIds: {}).apply(widget.alarms, now);
     final attending = _attendingStatusIds;
     final hasSelection = attending != null && attending.isNotEmpty;
-    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final muted = hintStyle(context);
 
     final List<Widget> content;
     if (!hasSelection) {
@@ -227,7 +249,7 @@ class _StatsScreenState extends State<StatsScreen> {
       final values = byMonth.values.toList();
       content = [
         Text('${overall.percent} %', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('Zugesagt bei ${overall.attended} von ${overall.total} Einsätzen'),
+        Text('Zugesagt bei ${overall.attended} von ${overall.total == 1 ? '1 Einsatz' : '${overall.total} Einsätzen'}'),
         if (_filter.excludedStatusIds.isNotEmpty) Text('Der Status-Filter wirkt hier nicht.', style: muted),
         const SizedBox(height: 12),
         Text('Zusagen je Monat in Prozent', style: muted),
@@ -236,10 +258,10 @@ class _StatsScreenState extends State<StatsScreen> {
           height: 180,
           child: CountBarChart(
             values: [for (final p in values) p.percent],
-            color: Colors.teal,
             maxY: 100,
             barWidth: 12,
-            bottomLabel: (i) => months.length <= 7 || (months.length - 1 - i).isEven ? months[i].shortLabel : null,
+            labelWidth: 40,
+            bottomLabel: (i) => months[i].shortLabel,
             tooltip: (i, v) => '${months[i].shortLabel}: $v %\n${values[i].attended} von ${values[i].total}',
           ),
         ),
@@ -326,96 +348,140 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Widget _buildMonthSection(AlarmStatistics stats) {
+    final byMonth = stats.countByMonth();
+    final months = byMonth.keys.toList();
     final drill = _drillDownMonth;
-    final Widget chart;
-    if (drill == null) {
-      final byMonth = stats.countByMonth();
-      final months = byMonth.keys.toList();
-      chart = CountBarChart(
-        values: byMonth.values.toList(),
-        color: Colors.redAccent,
-        barWidth: 16,
-        bottomLabel: (i) => months[i].shortLabel,
-        tooltip: (i, v) => '${months[i].shortLabel}\n$v Einsätze (Tippen für Tagesansicht)',
-        onBarTap: (i) => setState(() => _drillDownMonth = months[i]),
-      );
-    } else {
-      final days = stats.countByDayOfMonth(drill);
-      chart = CountBarChart(
-        values: days,
-        barWidth: days.length > 28 ? 6 : 10,
-        bottomLabel: (i) => (i == 0 || (i + 1) % 5 == 0) ? '${i + 1}.' : null,
-        tooltip: (i, v) => '${i + 1}.${drill.shortLabel}\n$v Einsätze',
+    // Nach neu geladenen Daten kann der gewählte Monat fehlen
+    final index = drill == null ? -1 : months.indexOf(drill);
+
+    if (index < 0) {
+      return _section(
+        'Einsätze nach Monaten',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tippe auf einen Monat für die Tagesansicht.', style: hintStyle(context)),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 220,
+              child: CountBarChart(
+                values: byMonth.values.toList(),
+                barWidth: 16,
+                labelWidth: 40,
+                bottomLabel: (i) => months[i].shortLabel,
+                tooltip: (i, v) => '${months[i].shortLabel}\n${alarmCount(v)}',
+                onBarTap: (i) => setState(() => _drillDownMonth = months[i]),
+              ),
+            ),
+          ],
+        ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                drill == null
-                    ? 'Einsätze nach Monaten (Tippen für Tagesansicht)'
-                    : 'Tagesansicht im Monat ${drill.shortLabel}',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-            if (drill != null)
-              TextButton(
+    final month = months[index];
+    final days = stats.countByDayOfMonth(month);
+    IconButton step(IconData icon, String tooltip, int to) => IconButton(
+          icon: Icon(icon),
+          tooltip: tooltip,
+          onPressed: to < 0 || to >= months.length ? null : () => setState(() => _drillDownMonth = months[to]),
+        );
+    return _section(
+      'Einsätze im Monat ${month.shortLabel}',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              TextButton.icon(
                 onPressed: () => setState(() => _drillDownMonth = null),
-                child: const Text('Monate anzeigen', style: TextStyle(fontSize: 12)),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Alle Monate'),
               ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        SizedBox(height: 220, child: chart),
-      ],
+              const Spacer(),
+              step(Icons.chevron_left, 'Vorheriger Monat', index - 1),
+              step(Icons.chevron_right, 'Nächster Monat', index + 1),
+            ],
+          ),
+          SizedBox(
+            height: 220,
+            child: CountBarChart(
+              values: days,
+              barWidth: 8,
+              bottomLabel: (i) => (i == 0 || (i + 1) % 5 == 0) ? '${i + 1}.' : null,
+              tooltip: (i, v) => '${formatDate(DateTime(month.year, month.month, i + 1))}\n${alarmCount(v)}',
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildFilterCard(int count) {
+  Widget _buildFilterBar(int count) {
+    final scheme = Theme.of(context).colorScheme;
+    final summary = _filterSummary(_statusIds.length);
+    return Material(
+      color: scheme.surfaceContainerHigh,
+      child: ListTile(
+        leading: const Icon(Icons.filter_list),
+        title: Text('${alarmCount(count)} ausgewertet', style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(summary ?? 'Kein Filter aktiv, tippen zum Filtern'),
+        trailing: summary == null
+            ? const Icon(Icons.expand_more)
+            : IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Filter zurücksetzen',
+                onPressed: () => _setFilter(AlarmFilter(catalog: _filter.catalog)),
+              ),
+        onTap: _openFilterSheet,
+      ),
+    );
+  }
+
+  Future<void> _openFilterSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => _buildFilterSheet((filter) {
+          _setFilter(filter);
+          setSheetState(() {});
+        }),
+      ),
+    );
+  }
+
+  Widget _buildFilterSheet(ValueChanged<AlarmFilter> onChanged) {
     final units = AlarmFilter.availableUnits(widget.alarms);
     final keywords = AlarmFilter.availableKeywords(_unitAlarms, _filter.catalog);
     final selectedKeyword = keywords.contains(_filter.keyword) ? _filter.keyword : const KeywordSelection.all();
     final statusIds = _statusIds;
     final catalog = widget.statusCatalog;
+    final count = _filter.apply(widget.alarms, widget.now ?? DateTime.now()).length;
 
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 16),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: const Icon(Icons.filter_list, color: Colors.redAccent),
-        title: Text(
-          'Filter anpassen ($count Einsätze)',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-        ),
-        subtitle: Text(_filterSummary(statusIds.length), style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Divider(),
                 if (units.isNotEmpty) ...[
                   DropdownButtonFormField<String?>(
                     initialValue: _filter.unit,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Einheit',
-                      prefixIcon: Icon(Icons.groups, size: 20),
-                    ),
+                    decoration: const InputDecoration(labelText: 'Einheit', prefixIcon: Icon(Icons.groups, size: 20)),
                     items: [
                       const DropdownMenuItem(value: null, child: Text('Alle Einheiten')),
                       for (final u in units)
                         DropdownMenuItem(value: u, child: Text(_unitLabel(u), overflow: TextOverflow.ellipsis)),
                     ],
                     // Stichworte und Status sind je Einheit verschieden, daher zurücksetzen
-                    onChanged: (u) => setState(
-                        () => _filter = AlarmFilter(timeframe: _filter.timeframe, unit: u, catalog: _filter.catalog)),
+                    onChanged: (u) =>
+                        onChanged(AlarmFilter(timeframe: _filter.timeframe, unit: u, catalog: _filter.catalog)),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -429,7 +495,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     for (final t in Timeframe.values) DropdownMenuItem(value: t, child: Text(t.label)),
                   ],
                   onChanged: (t) {
-                    if (t != null) setState(() => _filter = _filter.copyWith(timeframe: t));
+                    if (t != null) onChanged(_filter.copyWith(timeframe: t));
                   },
                 ),
                 const SizedBox(height: 12),
@@ -452,49 +518,46 @@ class _StatsScreenState extends State<StatsScreen> {
                       ),
                   ],
                   onChanged: (k) {
-                    if (k != null) setState(() => _filter = _filter.copyWith(keyword: k));
+                    if (k != null) onChanged(_filter.copyWith(keyword: k));
                   },
                 ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    const Expanded(
-                      child: Text('Status-Rückmeldungen:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    const Expanded(child: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
+                    TextButton(
+                      onPressed: () => onChanged(_filter.copyWith(excludedStatusIds: {})),
+                      child: const Text('Alle'),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _filter = _filter.copyWith(excludedStatusIds: {})),
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(40, 30)),
-                      child: const Text('Alle', style: TextStyle(fontSize: 12)),
-                    ),
-                    const Text('•', style: TextStyle(color: Colors.grey)),
-                    TextButton(
-                      onPressed: () => setState(() => _filter = _filter.copyWith(excludedStatusIds: statusIds.toSet())),
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(40, 30)),
-                      child: const Text('Keine', style: TextStyle(fontSize: 12)),
+                      onPressed: () => onChanged(_filter.copyWith(excludedStatusIds: statusIds.toSet())),
+                      child: const Text('Keine'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade700),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    children: [
-                      for (final id in statusIds) _statusCheckbox(id, catalog.labelFor(id), catalog.colorFor(id)),
-                    ],
-                  ),
-                ),
+                for (final id in statusIds) _statusCheckbox(id, catalog.labelFor(id), catalog.colorFor(id), onChanged),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text('${alarmCount(count)} anzeigen'),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _statusCheckbox(int statusId, String label, Color color) {
+  Widget _statusCheckbox(int statusId, String label, Color color, ValueChanged<AlarmFilter> onChanged) {
     return CheckboxListTile(
       key: ValueKey('status-$statusId'),
       title: Row(
@@ -505,13 +568,13 @@ class _StatsScreenState extends State<StatsScreen> {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 8),
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+          Expanded(child: Text(label)),
         ],
       ),
       value: !_filter.excludedStatusIds.contains(statusId),
       dense: true,
       controlAffinity: ListTileControlAffinity.leading,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      contentPadding: EdgeInsets.zero,
       onChanged: (checked) {
         final excluded = {..._filter.excludedStatusIds};
         if (checked == true) {
@@ -519,20 +582,20 @@ class _StatsScreenState extends State<StatsScreen> {
         } else {
           excluded.add(statusId);
         }
-        setState(() => _filter = _filter.copyWith(excludedStatusIds: excluded));
+        onChanged(_filter.copyWith(excludedStatusIds: excluded));
       },
     );
   }
 
-  String _filterSummary(int totalStatuses) {
+  /// Kurzfassung der aktiven Filter, `null` ohne Filter.
+  String? _filterSummary(int totalStatuses) {
     final parts = <String>[
       if (_filter.unit != null) 'Einheit: ${_unitLabel(_filter.unit!)}',
-      if (_filter.timeframe != Timeframe.all) 'Zeit: ${_filter.timeframe.shortLabel}',
+      if (_filter.timeframe != Timeframe.all) _filter.timeframe.label,
       if (!_filter.keyword.isAll) 'Stichwort: ${_filter.keyword.label}',
-      if (_drillDownMonth != null) 'Monat: ${_drillDownMonth!.shortLabel}',
       if (_filter.excludedStatusIds.isNotEmpty)
         'Status (${totalStatuses - _filter.excludedStatusIds.length}/$totalStatuses)',
     ];
-    return parts.isEmpty ? 'Alle Einsätze (keine Filter aktiv)' : parts.join(' • ');
+    return parts.isEmpty ? null : parts.join(' • ');
   }
 }

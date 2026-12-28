@@ -162,19 +162,21 @@ class _FireGameDialogState extends State<FireGameDialog> {
                             Text('Erreichte Punkte: $_score',
                                 style: const TextStyle(color: Colors.orangeAccent, fontSize: 16)),
                             const SizedBox(height: 16),
-                            ElevatedButton.styleFrom(backgroundColor: Colors.redAccent).wrap(
-                              ElevatedButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _score = 0;
-                                    _timeLeft = 15;
-                                    _isPlaying = true;
-                                    _fires.clear();
-                                  });
-                                  _startGame();
-                                },
-                                child: const Text('Nochmal löschen', style: TextStyle(color: Colors.white)),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.red.shade700,
+                                foregroundColor: Colors.white,
                               ),
+                              onPressed: () {
+                                setState(() {
+                                  _score = 0;
+                                  _timeLeft = 15;
+                                  _isPlaying = true;
+                                  _fires.clear();
+                                });
+                                _startGame();
+                              },
+                              child: const Text('Nochmal löschen'),
                             ),
                           ],
                         ),
@@ -203,9 +205,4 @@ class FireItem {
   final double y;
 
   FireItem({required this.id, required this.x, required this.y});
-}
-
-// Kleine Extension, damit der Button-Wrap im Code kompakter bleibt
-extension on ButtonStyle {
-  Widget wrap(Widget child) => child;
 }

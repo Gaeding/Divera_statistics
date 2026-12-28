@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../logic/year_statistics.dart';
+import '../ui/format.dart';
+import '../ui/theme.dart';
+import 'charts.dart';
 
 /// Vier Kennzahlen zum laufenden Jahr.
 class KeyFigures extends StatelessWidget {
@@ -34,7 +37,7 @@ class KeyFigures extends StatelessWidget {
         },
       ),
       _KeyFigure(
-        label: busiest == null ? 'Stärkster Tag ${stats.year}' : 'Stärkster Tag: ${_alarmCount(busiest.count)}',
+        label: busiest == null ? 'Stärkster Tag ${stats.year}' : 'Stärkster Tag: ${alarmCount(busiest.count)}',
         value: busiest == null ? '–' : DateFormat('dd.MM.yyyy').format(busiest.day),
       ),
     ];
@@ -55,8 +58,6 @@ class KeyFigures extends StatelessWidget {
       ],
     );
   }
-
-  static String _alarmCount(int n) => n == 1 ? '1 Einsatz' : '$n Einsätze';
 }
 
 class _KeyFigure extends StatelessWidget {
@@ -99,8 +100,7 @@ class YearComparison extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final currentColor = dark ? Colors.red.shade400 : Colors.red.shade600;
+    final currentColor = chartColor(context);
     const previousColor = Color(0xFF78909C); // blueGrey 400, in hell und dunkel gut sichtbar
     final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
 
@@ -144,14 +144,15 @@ class YearComparison extends StatelessWidget {
     final until = DateFormat('dd.MM.').format(stats.now);
     final change = stats.changePercent;
     final suffix = change == null ? '' : ' (${change > 0 ? '+' : ''}$change %)';
-    return 'Jeweils bis $until: ${stats.currentCount} Einsätze, im Vorjahr ${stats.previousCountToDate}$suffix';
+    return 'Jeweils bis $until: ${alarmCount(stats.currentCount)}, im Vorjahr ${stats.previousCountToDate}$suffix';
   }
 
   Widget _chart(Color previousColor, Color currentColor) {
     final previous = stats.monthlyCounts(stats.previousYear);
     final current = stats.monthlyCounts(stats.year);
-    final maxY = math.max([...previous, ...current].reduce(math.max), 4).toDouble();
-    final interval = math.max(1, (maxY / 5).ceil()).toDouble();
+    final axis = AxisScale.of([...previous, ...current].reduce(math.max));
+    final maxY = axis.max;
+    final interval = axis.interval;
 
     BarChartRodData rod(int value, Color color) => BarChartRodData(
           toY: value.toDouble(),

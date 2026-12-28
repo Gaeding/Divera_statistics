@@ -1,26 +1,29 @@
 import 'dart:io';
+
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../logic/timeframe.dart';
 import '../main.dart'; // Zugriff auf den globalen themeNotifier
 import '../services/api_key_store.dart';
 import '../services/backup_codec.dart';
 import '../services/backup_helper.dart';
 import '../services/backup_reminder.dart';
-import '../services/sync_service.dart';
+import '../services/sync_status.dart';
+import '../ui/format.dart';
+import '../ui/theme.dart';
+import 'api_key_dialog.dart';
 import 'keyword_categories_screen.dart';
 import 'setup_guide_screen.dart';
 
-/// Einstellungsbildschirm der App.
-/// Erlaubt die direkte Verwaltung von API-Key (mit eigenem Speicher-Button),
-/// sowie die sofortige Live-Übernahme von Dark Mode, Zeitfilter, Backup-Funktionen und Akku-Optionen.
+/// Einstellungen in drei Gruppen: Abruf, Anzeige und Backup.
+///
+/// Schließt sich mit `true`, wenn ein neuer API-Key gespeichert wurde und die
+/// Hauptseite neu abrufen soll.
 class SettingsScreen extends StatefulWidget {
   final bool isDebugMode;
-  final Function(bool) onDebugModeChanged;
+  final ValueChanged<bool> onDebugModeChanged;
 
   const SettingsScreen({
     super.key,
@@ -33,49 +36,30 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  // Controller für das API-Key Eingabefeld
-  final TextEditingController _apiKeyController = TextEditingController();
-
-  // Zähler für das Easter-Egg (10-mal Tippen für den Debug-Modus)
+  /// 10-mal auf die Fußzeile tippen schaltet den Debug-Modus ein.
   int _debugClickCount = 0;
-  late bool _currentDebugState;
+  late bool _debugMode = widget.isDebugMode;
 
-  // Ausgewählter Zeitraum für die Hauptseite
-  Timeframe _selectedTimeframe = Timeframe.week;
-
-  // Versionsangabe aus pubspec.yaml (statt fest im Code)
+  bool _hasApiKey = false;
+  SyncStatus? _syncStatus;
   String _versionText = '';
-
-  // Zustand für den Dark Mode Schalter
-  bool _isDarkMode = false;
-
-  // Backup-Erinnerung und Zeitpunkt des letzten Backups
   bool _backupReminder = true;
   DateTime? _lastBackup;
 
   @override
   void initState() {
     super.initState();
-    _currentDebugState = widget.isDebugMode;
     _loadSettings();
   }
 
-  @override
-  void dispose() {
-    _apiKeyController.dispose();
-    super.dispose();
-  }
-
-  /// Lädt gespeicherte Einstellungen beim Öffnen des Screens aus den SharedPreferences.
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final key = await const ApiKeyStore().read();
     final info = await PackageInfo.fromPlatform();
     if (!mounted) return;
     setState(() {
-      _apiKeyController.text = key;
-      _selectedTimeframe = Timeframe.fromKey(prefs.getString('home_timeframe'));
-      _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
+      _hasApiKey = key.isNotEmpty;
+      _syncStatus = SyncStatus.read(prefs);
       _backupReminder = BackupReminder(prefs).enabled;
       _lastBackup = BackupReminder(prefs).lastBackup;
       // „Build 112“ ist Absicht (Notruf). Die echte, steigende Buildnummer steht
@@ -84,516 +68,293 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  /// Speichert speziell den API-Key (wird über den separaten Button aufgerufen).
-  Future<void> _saveApiKey() async {
-    await const ApiKeyStore().write(_apiKeyController.text);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('API-Key erfolgreich gespeichert!')),
-      );
-      // Signalisiert dem HomeScreen beim Verlassen, dass Daten neu geladen werden sollen
-      Navigator.pop(context, true);
-    }
+  void _showMessage(String text, {Duration duration = const Duration(seconds: 4)}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: duration));
   }
 
-  /// Löscht den API-Key aus den SharedPreferences.
-  Future<void> _clearApiKey() async {
+  Future<void> _editApiKey() async {
+    final saved = await showApiKeyDialog(context);
+    if (saved && mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _deleteApiKey() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('API-Key löschen?'),
+        content: const Text(
+          'Die App ruft dann keine neuen Einsätze mehr ab. Gespeicherte Einsätze bleiben erhalten. '
+          'DIVERA zeigt einen Key nur einmal vollständig an, du brauchst danach eventuell einen neuen.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (ok != true) return;
     await const ApiKeyStore().delete();
     if (!mounted) return;
-    setState(() {
-      _apiKeyController.clear();
-    });
+    setState(() => _hasApiKey = false);
+    _showMessage('API-Key gelöscht.');
+  }
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Accesskey gelöscht.')),
-      );
+  Future<void> _openGuide() async {
+    final enterKey = await SetupGuideScreen.open(context);
+    if (enterKey && mounted) await _editApiKey();
+  }
+
+  Future<void> _openBatterySettings() async {
+    try {
+      await const AndroidIntent(action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').launch();
+    } catch (_) {
+      _showMessage('Einstellungen konnten nicht geöffnet werden.');
     }
   }
 
-  /// Öffnet die systeminternen Android-Akkueinstellungen via Intent.
-  Future<void> _requestDisableBatteryOptimization() async {
-    if (Platform.isAndroid) {
-      const intent = AndroidIntent(
-        action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
-      );
-
-      try {
-        await intent.launch();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Einstellungen konnten nicht geöffnet werden.'),
-            ),
-          );
-        }
-      }
+  /// „System“ löscht die gespeicherte Wahl, die App folgt dann wieder Android.
+  Future<void> _setThemeMode(ThemeMode mode) async {
+    setState(() => themeNotifier.value = mode);
+    final prefs = await SharedPreferences.getInstance();
+    if (mode == ThemeMode.system) {
+      await prefs.remove('is_dark_mode');
+    } else {
+      await prefs.setBool('is_dark_mode', mode == ThemeMode.dark);
     }
   }
 
-  /// Versteckter Trigger für den Debug-Modus (10x auf den Footer tippen).
-  void _handleCopyrightTap() {
-    if (_currentDebugState) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Debug-Modus ist bereits aktiv!'),
-          duration: Duration(seconds: 1),
-        ),
-      );
+  Future<void> _export() async {
+    try {
+      final shared = await BackupHelper.export();
+      final reminder = await BackupReminder.load();
+      if (mounted) setState(() => _lastBackup = reminder.lastBackup);
+      _showMessage(shared ? 'Backup erstellt.' : 'Backup abgebrochen.');
+    } catch (e) {
+      _showMessage('Fehler beim Exportieren: $e');
+    }
+  }
+
+  Future<void> _import() async {
+    try {
+      final result = await BackupHelper.import();
+      _showMessage(result == null
+          ? 'Kein Backup ausgewählt.'
+          : '${alarmCount(result.read)} gelesen, ${result.added} neu hinzugefügt.');
+    } on BackupFormatException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('Fehler beim Einlesen der Datei: $e');
+    }
+  }
+
+  void _handleFooterTap() {
+    const short = Duration(seconds: 1);
+    if (_debugMode) {
+      _showMessage('Debug-Modus ist bereits aktiv!', duration: short);
       return;
     }
-
-    setState(() {
-      _debugClickCount++;
-    });
-
-    final int remaining = 10 - _debugClickCount;
-
-    if (remaining > 0 && remaining <= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Noch $remaining-mal tippen für Debug-Modus!'),
-          duration: const Duration(milliseconds: 500),
-        ),
-      );
-    } else if (remaining <= 0) {
-      setState(() {
-        _currentDebugState = true;
-      });
+    _debugClickCount++;
+    final remaining = 10 - _debugClickCount;
+    if (remaining <= 0) {
+      setState(() => _debugMode = true);
       widget.onDebugModeChanged(true);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('🚀 Debug-Modus aktiviert! (Gültig bis App-Neustart)'),
-          backgroundColor: Colors.green,
-          duration: Duration(seconds: 2),
-        ),
-      );
+      _showMessage('🚀 Debug-Modus aktiviert! (Gültig bis App-Neustart)');
+    } else if (remaining <= 5) {
+      _showMessage('Noch $remaining-mal tippen für Debug-Modus!', duration: short);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Einstellungen'),
-        backgroundColor: Colors.redAccent,
-        foregroundColor: Colors.white,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // --- Einrichtungsanleitung, jederzeit abrufbar ---
-            Card(
-              margin: const EdgeInsets.only(bottom: 20),
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: const Icon(Icons.menu_book, color: Colors.redAccent),
-                title: const Text('Einrichtungsanleitung'),
-                subtitle: const Text('API-Key erstellen, mehrere Einheiten, Hintergrund-Abruf'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => SetupGuideScreen.open(context),
-              ),
-            ),
-
-            // --- Sektion: API-Konfiguration & Key-Buttons direkt darunter ---
-            const Text(
-              'API-Konfiguration',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Hinterlege hier deinen DIVERA Accesskey. Dieser bleibt sicher auf dem Smartphone gespeichert.',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _apiKeyController,
-              decoration: InputDecoration(
-                labelText: 'DIVERA Accesskey',
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.key),
-                // NEU: Hilfe-Icon direkt im Eingabefeld integriert
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.help_outline, color: Colors.redAccent),
-                  tooltip: 'Wo finde ich meinen API-Key?',
-                  onPressed: () => SetupGuideScreen.open(context),
+      appBar: AppBar(title: const Text('Einstellungen')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        children: [
+          _Group(title: 'Abruf', children: [
+            _syncTile(),
+            _apiKeyTile(),
+            if (Platform.isAndroid)
+              ListTile(
+                leading: const Icon(Icons.battery_saver),
+                title: const Text('Akku-Einstellungen öffnen'),
+                subtitle: const Text(
+                  'Die App ruft etwa alle 3 Stunden ab. Damit Android das nicht stoppt, wähle für Divera Stats '
+                  '„Unbeschränkt“.',
                 ),
+                trailing: const Icon(Icons.open_in_new, size: 20),
+                onTap: _openBatterySettings,
               ),
+            ListTile(
+              leading: const Icon(Icons.menu_book),
+              title: const Text('Einrichtungsanleitung'),
+              subtitle: const Text('API-Key erstellen, mehrere Einheiten'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openGuide,
             ),
-            const SizedBox(height: 12),
-
-            // Speichern- und Löschen-Buttons direkt unter dem API-Schlüssel
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _saveApiKey,
-                    icon: const Icon(Icons.save),
-                    label: const Text('Key speichern'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.redAccent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+          ]),
+          _Group(title: 'Anzeige', children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Design', style: Theme.of(context).textTheme.bodyLarge),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ThemeMode>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                        ButtonSegment(value: ThemeMode.light, label: Text('Hell')),
+                        ButtonSegment(value: ThemeMode.dark, label: Text('Dunkel')),
+                      ],
+                      selected: {themeNotifier.value},
+                      onSelectionChanged: (s) => _setThemeMode(s.first),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: _clearApiKey,
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  label: const Text('Löschen', style: TextStyle(color: Colors.red)),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 28),
-            const Divider(),
-            const SizedBox(height: 12),
-
-            // --- Sektion: Darstellung & Design (Sofortige Live-Übernahme) ---
-            const Text(
-              'Darstellung',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              title: const Text('Dunkler Modus (Dark Mode)'),
-              subtitle: const Text('Angenehm bei Einsätzen im Dunkeln'),
-              secondary: const Icon(Icons.dark_mode),
-              value: _isDarkMode,
-              onChanged: (value) async {
-                setState(() {
-                  _isDarkMode = value;
-                });
-                // Sofort global umschalten und in SharedPreferences speichern
-                themeNotifier.value = value ? ThemeMode.dark : ThemeMode.light;
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setBool('is_dark_mode', value);
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // --- Sektion: Standard-Filter für die Hauptseite (Sofortige Live-Übernahme) ---
-            const Text(
-              'Anzeige auf der Hauptseite',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Wähle, aus welchem Zeitraum die Einsätze standardmäßig auf der Hauptseite angezeigt werden sollen.',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<Timeframe>(
-              initialValue: _selectedTimeframe,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.calendar_view_week),
-              ),
-              items: [
-                for (final t in Timeframe.values) DropdownMenuItem(value: t, child: Text(t.label)),
-              ],
-              onChanged: (value) async {
-                if (value != null) {
-                  setState(() => _selectedTimeframe = value);
-                  // Direkt beim Auswählen persistent abspeichern
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setString('home_timeframe', value.key);
-                }
-              },
-            ),
-
-            const SizedBox(height: 16),
-            Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: const Icon(Icons.label_outline, color: Colors.redAccent),
-                title: const Text('Stichwort-Kategorien'),
-                subtitle: const Text('Eigene Kürzel für Filter und Statistik festlegen'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(builder: (context) => const KeywordCategoriesScreen()),
-                ),
+                ],
               ),
             ),
-
-            const SizedBox(height: 28),
-            const Divider(),
-            const SizedBox(height: 12),
-
-            // --- Sektion: Daten & Backup (Exklusive Adressen) ---
-            const Text(
-              'Daten & Backup',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ListTile(
+              leading: const Icon(Icons.label_outline),
+              title: const Text('Stichwort-Kategorien'),
+              subtitle: const Text('Eigene Kürzel für Liste, Filter und Statistik'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (context) => const KeywordCategoriesScreen()),
+              ),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Exportiere deine Statistiken als Backup oder spiele ein Backup auf einem anderen Gerät ein. '
-              'Das Backup enthält nur Stichwort, Zeitpunkt, deinen Status und die Einheit – keine Adressen und keine Einsatztexte.',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () async {
-                      String message;
-                      try {
-                        final shared = await BackupHelper.export();
-                        message = shared ? 'Backup erstellt.' : 'Backup abgebrochen.';
-                        final reminder = await BackupReminder.load();
-                        if (mounted) setState(() => _lastBackup = reminder.lastBackup);
-                      } catch (e) {
-                        message = 'Fehler beim Exportieren: $e';
-                      }
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-                      }
-                    },
-                    icon: const Icon(Icons.upload),
-                    label: const Text('Exportieren'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blueGrey,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () async {
-                      String message;
-                      try {
-                        final result = await BackupHelper.import();
-                        message = result == null
-                            ? 'Kein Backup ausgewählt.'
-                            : '${result.read} Einsätze gelesen, ${result.added} neu hinzugefügt.';
-                      } on BackupFormatException catch (e) {
-                        message = e.message;
-                      } catch (e) {
-                        message = 'Fehler beim Einlesen der Datei: $e';
-                      }
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-                      }
-                    },
-                    icon: const Icon(Icons.download),
-                    label: const Text('Importieren'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blueGrey,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('An Backup erinnern'),
+          ]),
+          _Group(title: 'Backup', children: [
+            ListTile(
+              leading: const Icon(Icons.upload),
+              title: const Text('Backup erstellen'),
               subtitle: Text(
-                _lastBackup == null
-                    ? 'Noch kein Backup erstellt'
-                    : 'Letztes Backup: ${DateFormat('dd.MM.yyyy').format(_lastBackup!)}',
+                _lastBackup == null ? 'Noch kein Backup erstellt' : 'Letztes Backup: ${formatDate(_lastBackup!)}',
               ),
+              onTap: _export,
+            ),
+            ListTile(
+              leading: const Icon(Icons.download),
+              title: const Text('Backup einspielen'),
+              subtitle: const Text('Ergänzt fehlende Einsätze, vorhandene bleiben unverändert'),
+              onTap: _import,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_none),
+              title: const Text('An Backup erinnern'),
               value: _backupReminder,
               onChanged: (value) async {
                 setState(() => _backupReminder = value);
                 await (await BackupReminder.load()).setEnabled(value);
               },
             ),
-
-            const SizedBox(height: 28),
-            const Divider(),
-            const SizedBox(height: 12),
-
-            // --- Sektion: Status des letzten Datenbankabrufs ---
-            FutureBuilder<SharedPreferences>(
-              future: SharedPreferences.getInstance(),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) return const SizedBox.shrink();
-                final prefs = snapshot.data!;
-                final lastSyncStr = prefs.getString(SyncService.prefLastSyncTime);
-                final unit = prefs.getString(SyncService.prefLastSyncUnit) ?? '';
-                final lastSuccess = prefs.getBool(SyncService.prefLastSyncSuccess) ?? false;
-
-                String formattedTime = 'Noch kein Abruf erfolgt';
-                if (lastSyncStr != null) {
-                  final dt = DateTime.parse(lastSyncStr).toLocal();
-                  formattedTime =
-                      '${dt.day}.${dt.month}.${dt.year} um ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} Uhr';
-                }
-
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Letzter Datenbankabruf',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(
-                              lastSyncStr == null
-                                  ? Icons.help_outline
-                                  : (lastSuccess ? Icons.check_circle : Icons.error),
-                              color: lastSyncStr == null ? Colors.grey : (lastSuccess ? Colors.green : Colors.red),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Zeitpunkt: $formattedTime', style: const TextStyle(fontSize: 13)),
-                                  if (unit.isNotEmpty) ...[
-                                    const SizedBox(height: 2),
-                                    Text('Einheit: $unit', style: const TextStyle(fontSize: 13)),
-                                  ],
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Status: ${lastSyncStr == null ? "Keine Daten" : (lastSuccess ? "Erfolgreich" : "Fehlgeschlagen")}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: lastSuccess ? Colors.green.shade700 : Colors.red.shade700,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // --- Sektion: Hintergrund-Synchronisation & Akku-Hinweise ---
-            const Text(
-              'Hintergrund-Synchronisation',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Die App ruft automatisch alle 3 Stunden neue Einsatzdaten ab.',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-
-            if (Platform.isAndroid) ...[
-              Card(
-                color: Colors.orange.shade50,
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.battery_saver, color: Colors.orange.shade800),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Hintergrund-Sync Optimierung',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.orange.shade900,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Damit Android den 3-Stunden-Sync nicht stoppt, wähle in den Akku-Einstellungen für diese App "Unbeschränkt".',
-                        style: TextStyle(fontSize: 12, color: Colors.black87),
-                      ),
-                      const SizedBox(height: 12),
-                      ElevatedButton.icon(
-                        onPressed: _requestDisableBatteryOptimization,
-                        icon: const Icon(Icons.settings),
-                        label: const Text('Akku-Einstellungen öffnen'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.orange.shade800,
-                          foregroundColor: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Text(
+                'Das Backup enthält Stichwort, Zeitpunkt, deinen Status und die Einheit, aber keine Adressen und '
+                'keine Einsatztexte.',
+                style: hintStyle(context),
               ),
-            ],
-
-            // Debug-Anzeige, falls aktiv
-            if (_currentDebugState) ...[
-              const SizedBox(height: 24),
-              Container(
+            ),
+          ]),
+          if (_debugMode)
+            const ListTile(
+              leading: Icon(Icons.bug_report, color: Colors.orange),
+              title: Text('Debug-Modus ist aktiv'),
+              subtitle: Text('Gültig bis zum Neustart der App'),
+            ),
+          Center(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _handleFooterTap,
+              child: Padding(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade100,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orange),
-                ),
-                child: const Row(
+                child: Column(
                   children: [
-                    Icon(Icons.bug_report, color: Colors.orange),
-                    SizedBox(width: 8),
                     Text(
-                      'Debug-Modus ist AKTIV',
-                      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange),
+                      'Divera Stats $_versionText',
+                      style: hintStyle(context, fontSize: 14).copyWith(fontWeight: FontWeight.bold),
                     ),
+                    const SizedBox(height: 2),
+                    Text('© Marcel Gäding', style: hintStyle(context)),
                   ],
                 ),
               ),
-            ],
-
-            const SizedBox(height: 40),
-
-            // --- Footer / App-Info mit verstecktem Debug-Trigger ---
-            Center(
-              child: GestureDetector(
-                onTap: _handleCopyrightTap,
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    children: [
-                      Text(
-                        'Divera Stats $_versionText',
-                        style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '© Marcel Gäding',
-                        style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _syncTile() {
+    final status = _syncStatus;
+    final time = status?.lastAttempt;
+    if (status == null || time == null) {
+      return const ListTile(leading: Icon(Icons.sync), title: Text('Noch kein Abruf erfolgt'));
+    }
+    final error = Theme.of(context).colorScheme.error;
+    final success = status.lastSuccess;
+    return ListTile(
+      leading: status.failed ? Icon(Icons.error, color: error) : const Icon(Icons.check_circle, color: Colors.green),
+      title: Text(status.failed ? 'Letzter Abruf fehlgeschlagen' : 'Letzter Abruf erfolgreich'),
+      subtitle: Text([
+        formatDateTime(time),
+        if (status.failed && status.error.isNotEmpty) status.error,
+        if (status.failed && success != null) 'Zuletzt erfolgreich: ${formatDateTime(success)}',
+        if (status.unit.isNotEmpty) 'Einheit: ${status.unit}',
+      ].join('\n')),
+    );
+  }
+
+  Widget _apiKeyTile() {
+    return ListTile(
+      leading: const Icon(Icons.key),
+      title: const Text('API-Key'),
+      subtitle: Text(_hasApiKey ? 'Hinterlegt. Tippen zum Ersetzen.' : 'Noch nicht hinterlegt. Tippen zum Eintragen.'),
+      trailing: _hasApiKey
+          ? IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'API-Key löschen',
+              onPressed: _deleteApiKey,
+            )
+          : const Icon(Icons.chevron_right),
+      onTap: _editApiKey,
+    );
+  }
+}
+
+/// Überschrift mit einer Karte, in der die Einträge untereinander stehen.
+class _Group extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _Group({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+            child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+          Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: children),
+          ),
+        ],
       ),
     );
   }
